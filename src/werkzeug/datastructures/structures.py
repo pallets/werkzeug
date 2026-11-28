@@ -9,6 +9,8 @@ from .._internal import _missing
 from .mixins import _ImmutableDictMixin
 from .mixins import _ImmutableListMixin
 from .mixins import ImmutableMultiDictMixin
+from .multi import MultiMapping
+from .multi import MutableMultiMapping
 
 K = t.TypeVar("K")
 V = t.TypeVar("V")
@@ -17,15 +19,14 @@ T = t.TypeVar("T")
 
 def iter_multi_items(
     mapping: (
-        MultiDict[K, V]
-        | cabc.Mapping[K, V | list[V] | tuple[V, ...] | set[V]]
+        cabc.Mapping[K, V | list[V] | tuple[V, ...] | set[V]]
         | cabc.Iterable[tuple[K, V]]
     ),
 ) -> cabc.Iterator[tuple[K, V]]:
     """Iterates over the items of a mapping yielding keys and values
     without dropping any from more complex structures.
     """
-    if isinstance(mapping, MultiDict):
+    if isinstance(mapping, MultiMapping):
         yield from mapping.items(multi=True)
     elif isinstance(mapping, cabc.Mapping):
         for key, value in mapping.items():
@@ -136,7 +137,7 @@ class _ImmutableTypeConversionDict(  # type: ignore[misc]
         return self
 
 
-class MultiDict(dict[K, V]):
+class MultiDict(dict[K, V], MutableMultiMapping[K, V]):
     """A :class:`MultiDict` is a dictionary subclass customized to deal with
     multiple values for the same key which is for example used by the parsing
     functions in the wrappers.  This is necessary because some HTML form
@@ -183,40 +184,45 @@ class MultiDict(dict[K, V]):
     def __init__(
         self,
         mapping: (
-            MultiDict[K, V]
-            | cabc.Mapping[K, V | list[V] | tuple[V, ...] | set[V]]
+            cabc.Mapping[K, V | list[V] | tuple[V, ...] | set[V]]
             | cabc.Iterable[tuple[K, V]]
             | None
         ) = None,
     ) -> None:
         if mapping is None:
             super().__init__()
-        elif isinstance(mapping, MultiDict):
-            super().__init__((k, vs[:]) for k, vs in mapping.lists())  # type: ignore[misc]
+        elif isinstance(mapping, MultiMapping):
+            super().__init__(mapping.lists())  # type: ignore[arg-type]
         elif isinstance(mapping, cabc.Mapping):
             tmp = {}
+
             for key, value in mapping.items():
                 if isinstance(value, (list, tuple, set)):
-                    value = list(value)
-
                     if not value:
                         continue
+
+                    tmp[key] = [*value]
                 else:
-                    value = [value]
-                tmp[key] = value
+                    tmp[key] = [value]
+
             super().__init__(tmp)  # type: ignore[arg-type]
         else:
             tmp = {}
+
             for key, value in mapping:
-                tmp.setdefault(key, []).append(value)
+                if key not in tmp:
+                    tmp[key] = [value]
+                else:
+                    tmp[key].append(value)
+
             super().__init__(tmp)  # type: ignore[arg-type]
 
     def __getstate__(self) -> t.Any:
-        return dict(self.lists())
+        return dict(super().items())
 
     def __setstate__(self, value: t.Any) -> None:
         super().clear()
-        super().update(value)
+        super().update(value)  # type: ignore[safe-super]
 
     def __iter__(self) -> cabc.Iterator[K]:
         # https://github.com/python/cpython/issues/87412
@@ -297,7 +303,7 @@ class MultiDict(dict[K, V]):
             return default
 
     @t.overload
-    def getlist(self, key: K) -> list[V]: ...
+    def getlist(self, key: K, type: None = None) -> list[V]: ...
     @t.overload
     def getlist(self, key: K, type: cabc.Callable[[V], T]) -> list[T]: ...
     def getlist(
@@ -456,13 +462,38 @@ class MultiDict(dict[K, V]):
             return dict(self.items())
         return dict(self.lists())
 
-    def update(  # type: ignore[override]
+    @t.overload  # type: ignore[override]
+    def update(
+        self, other: cabc.Mapping[K, V | list[V] | tuple[V, ...] | set[V]], /
+    ) -> None: ...
+    @t.overload
+    def update(
+        self: MultiDict[str, V],
+        other: cabc.Mapping[str, V | list[V] | tuple[V, ...] | set[V]],
+        /,
+        **kwargs: V | list[V] | tuple[V, ...] | set[V],
+    ) -> None: ...
+    @t.overload
+    def update(self, other: cabc.Iterable[tuple[K, V]], /) -> None: ...
+    @t.overload
+    def update(
+        self: MultiDict[str, V],
+        **kwargs: V | list[V] | tuple[V, ...] | set[V],
+    ) -> None: ...
+    @t.overload
+    def update(
+        self: MultiDict[str, V],
+        other: cabc.Iterable[tuple[str, V]],
+        /,
+        **kwargs: V | list[V] | tuple[V, ...] | set[V],
+    ) -> None: ...
+    def update(  # type: ignore[misc]
         self,
         mapping: (
-            MultiDict[K, V]
-            | cabc.Mapping[K, V | list[V] | tuple[V, ...] | set[V]]
+            cabc.Mapping[K, V | list[V] | tuple[V, ...] | set[V]]
             | cabc.Iterable[tuple[K, V]]
-        ),
+        ) = (),
+        **kwargs: V | list[V] | tuple[V, ...] | set[V],
     ) -> None:
         """update() extends rather than replaces existing key lists:
 
@@ -480,13 +511,19 @@ class MultiDict(dict[K, V]):
         >>> y.update(x)
         >>> y
         MultiDict([])
+
+        .. versionchanged:: 3.2
+            Support ``**kwargs``.
         """
         for key, value in iter_multi_items(mapping):
             self.add(key, value)
 
+        for key, value in iter_multi_items(kwargs):  # type: ignore[assignment]
+            self.add(key, value)
+
     def __or__(  # type: ignore[override]
         self, other: cabc.Mapping[K, V | list[V] | tuple[V, ...] | set[V]]
-    ) -> MultiDict[K, V]:
+    ) -> t.Self:
         if not isinstance(other, cabc.Mapping):
             return NotImplemented
 
@@ -610,16 +647,16 @@ class CombinedMultiDict(ImmutableMultiDictMixin[K, V], MultiDict[K, V]):  # type
     exceptions.
     """
 
-    def __reduce_ex__(self, protocol: t.SupportsIndex) -> t.Any:
+    def __reduce__(self) -> t.Any:
         return type(self), (self.dicts,)
 
-    def __init__(self, dicts: cabc.Iterable[MultiDict[K, V]] | None = None) -> None:
+    def __init__(self, dicts: cabc.Iterable[MultiMapping[K, V]] | None = None) -> None:
         super().__init__()
-        self.dicts: list[MultiDict[K, V]] = list(dicts or ())
+        self.dicts: list[MultiMapping[K, V]] = list(dicts or ())
 
     @classmethod
     def fromkeys(cls, keys: t.Any, value: t.Any = None) -> t.NoReturn:
-        raise TypeError(f"cannot create {cls.__name__!r} instances by fromkeys")
+        raise TypeError(f"Cannot use 'fromkeys' to create {cls.__name__!r}.")
 
     def __getitem__(self, key: K) -> V:
         for d in self.dicts:
@@ -654,15 +691,17 @@ class CombinedMultiDict(ImmutableMultiDictMixin[K, V], MultiDict[K, V]):  # type
         return default
 
     @t.overload
-    def getlist(self, key: K) -> list[V]: ...
+    def getlist(self, key: K, type: None = None) -> list[V]: ...
     @t.overload
     def getlist(self, key: K, type: cabc.Callable[[V], T]) -> list[T]: ...
     def getlist(
         self, key: K, type: cabc.Callable[[V], T] | None = None
     ) -> list[V] | list[T]:
-        rv = []
+        rv: list[t.Any] = []
+
         for d in self.dicts:
-            rv.extend(d.getlist(key, type))  # type: ignore[arg-type]
+            rv.extend(d.getlist(key, type=type))
+
         return rv
 
     def _keys_impl(self) -> set[K]:
@@ -677,16 +716,11 @@ class CombinedMultiDict(ImmutableMultiDictMixin[K, V], MultiDict[K, V]):  # type
     def __iter__(self) -> cabc.Iterator[K]:
         return iter(self._keys_impl())
 
-    @t.overload  # type: ignore[override]
-    def items(self) -> cabc.Iterable[tuple[K, V]]: ...
-    @t.overload
-    def items(self, multi: t.Literal[True]) -> cabc.Iterable[tuple[K, list[V]]]: ...
-    def items(
-        self, multi: bool = False
-    ) -> cabc.Iterable[tuple[K, V]] | cabc.Iterable[tuple[K, list[V]]]:
+    def items(self, multi: bool = False) -> cabc.Iterable[tuple[K, V]]:  # type: ignore[override]
         found = set()
+
         for d in self.dicts:
-            for key, value in d.items(multi):
+            for key, value in d.items(multi=multi):
                 if multi:
                     yield key, value
                 elif key not in found:
