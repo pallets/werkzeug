@@ -17,7 +17,6 @@ from .file_storage import FileStorage as FileStorage
 from .headers import EnvironHeaders as EnvironHeaders
 from .headers import Headers as Headers
 from .mixins import ImmutableHeadersMixin as ImmutableHeadersMixin
-from .mixins import ImmutableMultiDictMixin as ImmutableMultiDictMixin
 from .multi import CombinedMultiDict as CombinedMultiDict
 from .multi import iter_multi_items as iter_multi_items
 from .multi import MultiDict as MultiDict
@@ -26,7 +25,6 @@ from .range import IfRange as IfRange
 from .range import Range as Range
 from .set import HeaderSet as HeaderSet
 from .structures import CallbackDict as CallbackDict
-from .structures import ImmutableMultiDict as ImmutableMultiDict
 
 if not t.TYPE_CHECKING:
 
@@ -63,8 +61,10 @@ if not t.TYPE_CHECKING:
             "ImmutableDictMixin": (mixins, "collections.abc.Mapping"),
             "ImmutableDict": (structures, "collections.abc.Mapping"),
             "UpdateDictMixin": (mixins, "CallbackDict"),
-            "ImmutableTypeConversionDict": (structures, "ImmutableMultiDict"),
+            "ImmutableTypeConversionDict": (structures, "MultiMapping"),
             "TypeConversionDict": (structures, "MultiDict"),
+            "ImmutableMultiDictMixin": (mixins, "MultiMapping"),
+            "ImmutableMultiDict": (structures, "MultiMapping"),
         }
 
         if name in alts:

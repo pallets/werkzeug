@@ -146,8 +146,11 @@ class _ImmutableDictMixin(t.Generic[K, V]):
         _immutable_error(self)
 
 
-class ImmutableMultiDictMixin(_ImmutableDictMixin[K, V]):
+class _ImmutableMultiDictMixin(_ImmutableDictMixin[K, V]):
     """Makes a :class:`MultiDict` immutable.
+
+    .. deprecated:: 3.2
+        Will be removed in Werkzeug 4.0. Use ``MultiMapping`` instead.
 
     .. versionadded:: 0.5
 
@@ -334,6 +337,7 @@ if not t.TYPE_CHECKING:
             "ImmutableListMixin": "collections.abc.Sequence",
             "ImmutableDictMixin": "collections.abc.Mapping",
             "UpdateDictMixin": "CallbackDict",
+            "ImmutableMultiDictMixin": "MultiMapping",
         }
 
         if name in alts:

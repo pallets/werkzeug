@@ -25,7 +25,9 @@ Version 3.2.0
     -   ``UpdateDictMixin`` is deprecated. Use ``CallbackDict`` instead.
     -   ``TypeConversionDict`` and ``ImmutableTypeConversionDict`` are
         deprecated. Type converting ``get`` is still available on ``MultiDict``
-        and ``ImmutableMultiDict``.
+        and ``CombinedMultiDict``.
+    -   ``ImmutableMultiDict`` and ``ImmutableMultiDictMixin`` are deprecated.
+        Use ``MultiMapping`` and ``MutableMultiMapping`` for typing.
 
 -   Added ``MultiMapping`` and ``MutableMultiMapping`` types. ``MultiDict``
     inherits ``MutableMultiMapping``. Updated annotations to enforce mutability

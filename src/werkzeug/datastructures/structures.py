@@ -6,7 +6,7 @@ import typing as t
 from .._internal import _missing
 from .mixins import _ImmutableDictMixin
 from .mixins import _ImmutableListMixin
-from .mixins import ImmutableMultiDictMixin
+from .mixins import _ImmutableMultiDictMixin
 from .multi import MultiDict
 
 K = t.TypeVar("K")
@@ -136,8 +136,11 @@ class _ImmutableDict(_ImmutableDictMixin[K, V], dict[K, V]):  # type: ignore[mis
         return self
 
 
-class ImmutableMultiDict(ImmutableMultiDictMixin[K, V], MultiDict[K, V]):  # type: ignore[misc]
+class _ImmutableMultiDict(_ImmutableMultiDictMixin[K, V], MultiDict[K, V]):  # type: ignore[misc]
     """An immutable :class:`.MultiDict`.
+
+    .. deprecated:: 3.2
+        Will be removed in Werkzeug 4.0. Use ``MultiMapping`` instead.
 
     .. versionadded:: 0.5
     """
@@ -296,8 +299,9 @@ if not t.TYPE_CHECKING:
         alts = {
             "ImmutableList": "collections.abc.Sequence",
             "ImmutableDict": "collections.abc.Mapping",
-            "ImmutableTypeConversionDict": "ImmutableMultiDict",
+            "ImmutableTypeConversionDict": "MultiMapping",
             "TypeConversionDict": "MultiDict",
+            "ImmutableMultiDict": "MultiMapping",
         }
 
         if name in alts:
