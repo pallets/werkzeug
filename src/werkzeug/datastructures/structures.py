@@ -3,11 +3,10 @@ from __future__ import annotations
 import collections.abc as cabc
 import typing as t
 
-from .._internal import _missing
 from .mixins import _ImmutableDictMixin
 from .mixins import _ImmutableListMixin
 from .mixins import _ImmutableMultiDictMixin
-from .multi import MultiDict
+from .multi import MultiDict as _MultiDict
 
 K = t.TypeVar("K")
 V = t.TypeVar("V")
@@ -136,7 +135,7 @@ class _ImmutableDict(_ImmutableDictMixin[K, V], dict[K, V]):  # type: ignore[mis
         return self
 
 
-class _ImmutableMultiDict(_ImmutableMultiDictMixin[K, V], MultiDict[K, V]):  # type: ignore[misc]
+class _ImmutableMultiDict(_ImmutableMultiDictMixin[K, V], _MultiDict[K, V]):  # type: ignore[misc]
     """An immutable :class:`.MultiDict`.
 
     .. deprecated:: 3.2
@@ -145,128 +144,15 @@ class _ImmutableMultiDict(_ImmutableMultiDictMixin[K, V], MultiDict[K, V]):  # t
     .. versionadded:: 0.5
     """
 
-    def copy(self) -> MultiDict[K, V]:  # type: ignore[override]
+    def copy(self) -> _MultiDict[K, V]:  # type: ignore[override]
         """Return a shallow mutable copy of this object.  Keep in mind that
         the standard library's :func:`copy` function is a no-op for this class
         like for any other python immutable type (eg: :class:`tuple`).
         """
-        return MultiDict(self)
+        return _MultiDict(self)
 
     def __copy__(self) -> t.Self:
         return self
-
-
-class CallbackDict(dict[K, V]):
-    """A dict that calls a function every time it is mutated.
-
-    :param initial: Initial data.
-    :param on_update: A function to call every time this dict is mutated. The
-        dict is passed as the first argument.
-    """
-
-    def __init__(
-        self: t.Self,
-        initial: cabc.Mapping[K, V] | cabc.Iterable[tuple[K, V]] | None = None,
-        /,
-        on_update: cabc.Callable[[t.Self], None] | None = None,
-    ) -> None:
-        if initial is None:
-            super().__init__()
-        else:
-            super().__init__(initial)
-
-        self.on_update = on_update
-
-    @property
-    def _on_update(self) -> cabc.Callable[[t.Self], None] | None:
-        # compatibility with header datastructures
-        return self.on_update
-
-    @_on_update.setter
-    def _on_update(self, value: cabc.Callable[[t.Self], None] | None) -> None:
-        self.on_update = value
-
-    def __repr__(self) -> str:
-        return f"<{type(self).__name__} {super().__repr__()}>"
-
-    def _trigger_on_update(self: t.Self) -> None:
-        if self.on_update is not None:
-            self.on_update(self)
-
-    def setdefault(
-        self,
-        key: K,
-        default: V = None,  # type: ignore[assignment]
-        /,
-    ) -> V:
-        modified = key not in self
-        rv = super().setdefault(key, default)
-
-        if modified:
-            self._trigger_on_update()
-
-        return rv
-
-    @t.overload
-    def pop(self, key: K, /) -> V: ...
-    @t.overload
-    def pop(self, key: K, default: V, /) -> V: ...
-    @t.overload
-    def pop(self, key: K, default: T, /) -> T: ...
-    def pop(
-        self: t.Self,
-        key: K,
-        default: V | T = _missing,  # type: ignore[assignment]
-        /,
-    ) -> V | T:
-        modified = key in self
-
-        if default is _missing:
-            rv: V | T = super().pop(key)
-        else:
-            rv = super().pop(key, default)
-
-        if modified:
-            self._trigger_on_update()
-
-        return rv
-
-    def __setitem__(self, key: K, value: V) -> None:
-        super().__setitem__(key, value)
-        self._trigger_on_update()
-
-    def __delitem__(self, key: K) -> None:
-        super().__delitem__(key)
-        self._trigger_on_update()
-
-    def clear(self) -> None:
-        super().clear()
-        self._trigger_on_update()
-
-    def popitem(self) -> tuple[K, V]:
-        rv = super().popitem()
-        self._trigger_on_update()
-        return rv
-
-    def update(  # type: ignore[override]
-        self,
-        arg: cabc.Mapping[K, V] | cabc.Iterable[tuple[K, V]] | None = None,
-        /,
-        **kwargs: V,
-    ) -> None:
-        if arg is None:
-            super().update(**kwargs)  # type: ignore[call-overload]
-        else:
-            super().update(arg, **kwargs)
-
-        self._trigger_on_update()
-
-    def __ior__(  # type: ignore[override, misc]
-        self, other: cabc.Mapping[K, V] | cabc.Iterable[tuple[K, V]]
-    ) -> t.Self:
-        rv = super().__ior__(other)
-        self._trigger_on_update()
-        return rv
 
 
 if not t.TYPE_CHECKING:
@@ -274,27 +160,26 @@ if not t.TYPE_CHECKING:
     def __getattr__(name: str) -> t.Any:
         import warnings
 
-        if name == "HeaderSet":
-            from .set import HeaderSet
+        moved = {
+            "HeaderSet": "set",
+            "iter_multi_items": "multi",
+            "MultiDict": "multi",
+            "CombinedMultiDict": "multi",
+            "CallbackDict": "callback",
+        }
 
+        if name in moved:
+            import importlib
+
+            mod_name = f"{__package__}.{moved[name]}"
             warnings.warn(
-                "'structures.HeaderSet' has moved to 'set.HeaderSet'. The old"
-                " location is deprecated and will be removed in Werkzeug 4.0.",
+                f"'structures.{name}' has moved to '{mod_name}.{name}'."
+                " The old location is deprecated and will be removed in Werkzeug 4.0.",
                 DeprecationWarning,
                 stacklevel=2,
             )
-            return HeaderSet
-
-        if name in {"iter_multi_items", "MultiDict", "CombinedMultiDict"}:
-            from . import multi
-
-            warnings.warn(
-                f"'structures.{name}' has moved to 'multi.{name}'. The old"
-                " location is deprecated and will be removed in Werkzeug 4.0.",
-                DeprecationWarning,
-                stacklevel=2,
-            )
-            return getattr(multi, name)
+            mod = importlib.import_module(mod_name)
+            return getattr(mod, name)
 
         alts = {
             "ImmutableList": "collections.abc.Sequence",

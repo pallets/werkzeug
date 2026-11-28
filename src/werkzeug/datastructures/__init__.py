@@ -9,6 +9,7 @@ from .auth import Authorization as Authorization
 from .auth import WWWAuthenticate as WWWAuthenticate
 from .cache_control import RequestCacheControl as RequestCacheControl
 from .cache_control import ResponseCacheControl as ResponseCacheControl
+from .callback import CallbackDict as CallbackDict
 from .csp import ContentSecurityPolicy as ContentSecurityPolicy
 from .etag import ETag as ETag
 from .etag import ETagSet as ETagSet
@@ -24,7 +25,6 @@ from .range import ContentRange as ContentRange
 from .range import IfRange as IfRange
 from .range import Range as Range
 from .set import HeaderSet as HeaderSet
-from .structures import CallbackDict as CallbackDict
 
 if not t.TYPE_CHECKING:
 
@@ -52,31 +52,29 @@ if not t.TYPE_CHECKING:
             )
             return _CharsetAccept
 
-        from . import mixins
-        from . import structures
-
         alts = {
-            "ImmutableListMixin": (mixins, "collections.abc.Sequence"),
-            "ImmutableList": (structures, "collections.abc.Sequence"),
-            "ImmutableDictMixin": (mixins, "collections.abc.Mapping"),
-            "ImmutableDict": (structures, "collections.abc.Mapping"),
-            "UpdateDictMixin": (mixins, "CallbackDict"),
-            "ImmutableTypeConversionDict": (structures, "MultiMapping"),
-            "TypeConversionDict": (structures, "MultiDict"),
-            "ImmutableMultiDictMixin": (mixins, "MultiMapping"),
-            "ImmutableMultiDict": (structures, "MultiMapping"),
+            "ImmutableListMixin": ("mixins", "collections.abc.Sequence"),
+            "ImmutableList": ("structures", "collections.abc.Sequence"),
+            "ImmutableDictMixin": ("mixins", "collections.abc.Mapping"),
+            "ImmutableDict": ("structures", "collections.abc.Mapping"),
+            "UpdateDictMixin": ("mixins", "CallbackDict"),
+            "ImmutableTypeConversionDict": ("structures", "MultiMapping"),
+            "TypeConversionDict": ("structures", "MultiDict"),
+            "ImmutableMultiDictMixin": ("mixins", "MultiMapping"),
+            "ImmutableMultiDict": ("structures", "MultiMapping"),
         }
 
         if name in alts:
-            import warnings
+            import importlib
 
-            mod, alt = alts[name]
+            mod_name, alt = alts[name]
             warnings.warn(
                 f"The '{name}' class is deprecated and will be removed in"
                 f" Werkzeug 4.0. Use '{alt}' instead.",
                 DeprecationWarning,
                 stacklevel=2,
             )
+            mod = importlib.import_module(f"{__name__}.{mod_name}")
             return getattr(mod, f"_{name}")
 
         raise AttributeError(name)
