@@ -10,8 +10,8 @@ from .._internal import _missing
 from ..exceptions import BadRequestKeyError
 from ..http import dump_options_header
 from .mixins import ImmutableHeadersMixin
+from .multi import iter_multi_items
 from .multi import MultiMapping
-from .structures import iter_multi_items
 
 T = t.TypeVar("T")
 

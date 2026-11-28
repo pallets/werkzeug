@@ -11,10 +11,10 @@ from types import TracebackType
 from .._internal import _wsgi_decoding_dance
 from ..datastructures.file_storage import FileStorage
 from ..datastructures.headers import EnvironHeaders
+from ..datastructures.multi import CombinedMultiDict
+from ..datastructures.multi import iter_multi_items
+from ..datastructures.multi import MultiDict
 from ..datastructures.multi import MultiMapping
-from ..datastructures.structures import CombinedMultiDict
-from ..datastructures.structures import iter_multi_items
-from ..datastructures.structures import MultiDict
 from ..exceptions import BadRequest
 from ..exceptions import RequestEntityTooLarge
 from ..exceptions import UnsupportedMediaType

@@ -12,7 +12,7 @@ from .._internal import _plain_int
 from ..http import parse_options_header
 from ..utils import cached_property
 from .headers import Headers
-from .structures import MultiDict
+from .multi import MultiDict
 
 
 class FileStorage:

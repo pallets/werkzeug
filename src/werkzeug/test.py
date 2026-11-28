@@ -23,10 +23,10 @@ from .datastructures.auth import Authorization
 from .datastructures.file_storage import FileMultiDict
 from .datastructures.headers import EnvironHeaders
 from .datastructures.headers import Headers
+from .datastructures.multi import CombinedMultiDict
+from .datastructures.multi import MultiDict
 from .datastructures.multi import MultiMapping
 from .datastructures.structures import CallbackDict
-from .datastructures.structures import CombinedMultiDict
-from .datastructures.structures import MultiDict
 from .http import dump_cookie
 from .http import dump_options_header
 from .http import parse_cookie

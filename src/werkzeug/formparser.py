@@ -10,8 +10,8 @@ from urllib.parse import parse_qsl
 from ._internal import _plain_int
 from .datastructures.file_storage import FileStorage
 from .datastructures.headers import Headers
+from .datastructures.multi import MultiDict
 from .datastructures.multi import MultiMapping
-from .datastructures.structures import MultiDict
 from .exceptions import RequestEntityTooLarge
 from .http import parse_options_header
 from .sansio.multipart import Data

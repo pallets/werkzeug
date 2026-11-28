@@ -14,11 +14,11 @@ from ..datastructures.auth import Authorization
 from ..datastructures.cache_control import RequestCacheControl
 from ..datastructures.etag import ETagSet
 from ..datastructures.headers import Headers
+from ..datastructures.multi import MultiDict
 from ..datastructures.multi import MultiMapping
 from ..datastructures.range import IfRange
 from ..datastructures.range import Range
 from ..datastructures.set import HeaderSet
-from ..datastructures.structures import MultiDict
 from ..http import parse_cookie
 from ..http import parse_date
 from ..http import parse_list_header
