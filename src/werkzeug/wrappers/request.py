@@ -11,8 +11,8 @@ from types import TracebackType
 from .._internal import _wsgi_decoding_dance
 from ..datastructures.file_storage import FileStorage
 from ..datastructures.headers import EnvironHeaders
+from ..datastructures.multi import MultiMapping
 from ..datastructures.structures import CombinedMultiDict
-from ..datastructures.structures import ImmutableMultiDict
 from ..datastructures.structures import iter_multi_items
 from ..datastructures.structures import MultiDict
 from ..exceptions import BadRequest
@@ -339,7 +339,7 @@ class Request(_SansIORequest):
 
             warnings.warn(
                 "Setting 'Request.parameter_storage_class' is deprecated and will be"
-                " removed in Werkzeug 4.0. It will always be 'ImmutableMultiDict'.",
+                " removed in Werkzeug 4.0. It will always be 'MultiDict'.",
                 DeprecationWarning,
                 stacklevel=1,
             )
@@ -360,7 +360,7 @@ class Request(_SansIORequest):
 
     def _parse_form_data(
         self, stream: t.IO[bytes]
-    ) -> tuple[MultiDict[str, str], MultiDict[str, FileStorage]] | None:
+    ) -> tuple[MultiMapping[str, str], MultiMapping[str, FileStorage]] | None:
         """Parse the given stream as form data.
 
         :param stream: The stream to read the data from.
@@ -418,15 +418,15 @@ class Request(_SansIORequest):
                     warnings.warn(
                         "Setting 'Request.parameter_storage_class' is deprecated and"
                         " will be removed in Werkzeug 4.0. It will always be"
-                        " 'ImmutableMultiDict'.",
+                        " 'MultiDict'.",
                         DeprecationWarning,
                         stacklevel=1,
                     )
                     self.form = self.parameter_storage_class()
                     self.files = self.parameter_storage_class()
                 else:
-                    self.form = ImmutableMultiDict()
-                    self.files = ImmutableMultiDict()
+                    self.form = MultiDict()
+                    self.files = MultiDict()
         else:
             if (
                 type(self)._get_stream_for_parsing
@@ -448,10 +448,10 @@ class Request(_SansIORequest):
             result = self._parse_form_data(stream)
 
             if result is None:
-                self.form = ImmutableMultiDict()
-                self.files = ImmutableMultiDict()
+                self.form = MultiDict()
+                self.files = MultiDict()
             else:
-                self.form, self.files = result  # type: ignore[assignment]
+                self.form, self.files = result
 
     def _get_stream_for_parsing(self) -> t.IO[bytes]:
         """Access :attr:`stream`. If :meth:`get_data` has already read and
@@ -665,9 +665,9 @@ class Request(_SansIORequest):
         return data
 
     @cached_property
-    def form(self) -> ImmutableMultiDict[str, str]:
-        """The parsed form text fields as an :class:`.ImmutableMultiDict`. File
-        fields are in :attr:`files`, not here.
+    def form(self) -> MultiMapping[str, str]:
+        """The parsed form text fields. File fields are in :attr:`files`, not
+        here.
 
         .. versionchanged:: 0.9
             Works for any method, not only ``POST`` and ``PUT``.
@@ -676,14 +676,13 @@ class Request(_SansIORequest):
         return self.form
 
     @cached_property
-    def values(self) -> CombinedMultiDict[str, str]:
-        """A :class:`werkzeug.datastructures.CombinedMultiDict` that
-        combines :attr:`args` and :attr:`form`.
+    def values(self) -> MultiMapping[str, str]:
+        """A combined view of :attr:`args` and :attr:`form`.
 
-        For GET requests, only ``args`` are present, not ``form``.
+        ``form`` is not present for ``GET`` requests.
 
         .. versionchanged:: 2.0
-            For GET requests, only ``args`` are present, not ``form``.
+            ``form`` is not present for GET requests.
         """
         sources = [self.args]
 
@@ -698,7 +697,7 @@ class Request(_SansIORequest):
 
         for d in sources:
             # TODO remove with parameter_storage_class
-            if not isinstance(d, MultiDict):
+            if not isinstance(d, MultiMapping):
                 d = MultiDict(d)
 
             args.append(d)
@@ -706,9 +705,9 @@ class Request(_SansIORequest):
         return CombinedMultiDict(args)
 
     @cached_property
-    def files(self) -> ImmutableMultiDict[str, FileStorage]:
-        """The parsed form file fields as an :class:`.ImmutableMultiDict`. Text
-        fields are in :attr:`form`, not here.
+    def files(self) -> MultiMapping[str, FileStorage]:
+        """The parsed form file fields. Text fields are in :attr:`form`, not
+        here.
 
         This will only be populated if the HTML form has the
         ``enctype=multipart/form-data`` attribute.

@@ -1293,8 +1293,8 @@ def _cookie_unslash_replace(m: t.Match[bytes]) -> bytes:
     return int(v, 8).to_bytes(1, "big")
 
 
-def parse_cookie(value: str | None, **kwargs: t.Any) -> ds.ImmutableMultiDict[str, str]:
-    """Parse a ``Cookie`` header to an :class:`.ImmutableMultiDict`.
+def parse_cookie(value: str | None, **kwargs: t.Any) -> ds.MultiDict[str, str]:
+    """Parse a ``Cookie`` header to an :class:`.MultiDict`.
 
     Use :attr:`.Request.cookies` instead of calling this directly.
 
@@ -1306,7 +1306,7 @@ def parse_cookie(value: str | None, **kwargs: t.Any) -> ds.ImmutableMultiDict[st
 
     .. versionchanged:: 3.2
         The ``cls`` parameter is deprecated and will be removed in Werkzeug 4.0.
-        It will always be ``ImmutableMultiDict``.
+        It will always be ``MultiDict``.
 
         Passing a WSGI environment is deprecated and will be removed in Werkzeug
         4.0. Pass a string instead.
@@ -1315,10 +1315,10 @@ def parse_cookie(value: str | None, **kwargs: t.Any) -> ds.ImmutableMultiDict[st
         Passing bytes, and the ``charset`` and ``errors`` parameters, were removed.
 
     .. versionchanged:: 1.0
-        Returns a :class:`MultiDict` instead of a ``TypeConversionDict``.
+        Returns a ``MultiDict`` instead of a ``TypeConversionDict``.
 
     .. versionchanged:: 0.5
-        Returns a :class:`TypeConversionDict` instead of a regular dict. The ``cls``
+        Returns a ``TypeConversionDict`` instead of a regular dict. The ``cls``
         parameter was added.
     """
     if isinstance(value, dict):
@@ -1343,13 +1343,13 @@ def parse_cookie(value: str | None, **kwargs: t.Any) -> ds.ImmutableMultiDict[st
 
         warnings.warn(
             "The 'cls' parameter is deprecated and will be removed in Werkzeug"
-            " 4.0. It will always be 'ImmutableMultiDict'.",
+            " 4.0. It will always be 'MultiDict'.",
             DeprecationWarning,
             stacklevel=2,
         )
-        cls: type[ds.ImmutableMultiDict[str, str]] = kwargs["cls"]
+        cls: type[ds.MultiDict[str, str]] = kwargs["cls"]
     else:
-        cls = ds.ImmutableMultiDict
+        cls = ds.MultiDict
 
     if not cookie:
         return cls()

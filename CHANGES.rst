@@ -27,6 +27,9 @@ Version 3.2.0
         deprecated. Type converting ``get`` is still available on ``MultiDict``
         and ``ImmutableMultiDict``.
 
+-   Added ``MultiMapping`` and ``MutableMultiMapping`` types. ``MultiDict``
+    inherits ``MutableMultiMapping``. Updated annotations to enforce mutability
+    through type checking instead of ``ImmutableMultiDict``.
 -   All structured header classes in ``werkzeug.datastructures`` have a
     ``from_header`` class method, and a ``to_header`` method. Corresponding
     parsing functions in ``werkzeug.http`` are deprecated: ``dump_csp_header``,
@@ -55,7 +58,7 @@ Version 3.2.0
     ``list_storage_class`` attributes, and the ``cls`` parameter to
     ``parse_cookie``, ``parse_form_data``, and ``FormDataParser``, are
     deprecated. ``Request.form``, ``files``, ``args``, and ``cookies`` will
-    always be ``ImmutableMultiDict``. ``Request.access_route`` will always be
+    always be ``MultiMapping``. ``Request.access_route`` will always be
     ``Sequence``. These were previously overridable to allow ordered data
     structures when needed, but Python's ``dict`` now guarantees order. This
     improves static typing. :pr:`3169`

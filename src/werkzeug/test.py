@@ -23,6 +23,7 @@ from .datastructures.auth import Authorization
 from .datastructures.file_storage import FileMultiDict
 from .datastructures.headers import EnvironHeaders
 from .datastructures.headers import Headers
+from .datastructures.multi import MultiMapping
 from .datastructures.structures import CallbackDict
 from .datastructures.structures import CombinedMultiDict
 from .datastructures.structures import MultiDict
@@ -125,7 +126,7 @@ def _iter_data(data: t.Mapping[str, t.Any]) -> t.Iterator[tuple[str, t.Any]]:
     all key, value pairs. Almost like iter_multi_items but only allows
     lists, not tuples, of values so tuples can be used for files.
     """
-    if isinstance(data, MultiDict):
+    if isinstance(data, MultiMapping):
         yield from data.items(multi=True)
     else:
         for key, value in data.items():

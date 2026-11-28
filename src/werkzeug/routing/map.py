@@ -11,7 +11,7 @@ from urllib.parse import urljoin
 from urllib.parse import urlunsplit
 
 from ..datastructures import HeaderSet
-from ..datastructures.structures import MultiDict
+from ..datastructures.multi import MultiMapping
 from ..exceptions import BadHost
 from ..exceptions import HTTPException
 from ..exceptions import MethodNotAllowed
@@ -971,10 +971,10 @@ class MapAdapter:
         self.map.update()
 
         if values:
-            if isinstance(values, MultiDict):
+            if isinstance(values, MultiMapping):
                 values = {
                     k: (v[0] if len(v) == 1 else v)
-                    for k, v in dict.items(values)
+                    for k, v in values.lists()
                     if len(v) != 0
                 }
             else:  # plain dict
