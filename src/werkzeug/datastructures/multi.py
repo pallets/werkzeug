@@ -7,7 +7,6 @@ from copy import deepcopy
 
 from .._internal import _missing
 from ..exceptions import BadRequestKeyError
-from .mixins import ImmutableMultiDictMixin
 
 K = t.TypeVar("K")
 V = t.TypeVar("V")
@@ -156,7 +155,24 @@ def iter_multi_items(
         yield from mapping
 
 
-class MultiDict(dict[K, V], MutableMultiMapping[K, V]):
+class _CompatMeta(abc.ABCMeta):
+    def __instancecheck__(self, instance: t.Any, /) -> bool:
+        if isinstance(instance, CombinedMultiDict):
+            import warnings
+
+            warnings.warn(
+                "'CombinedMultiDict' is no longer a subclass of 'MultiDict'. Use"
+                " 'isinstance(d, MultiMapping)' instead of 'isinstance(d, MultiDict)'."
+                " This compatibility will be removed in Werkzeug 4.0.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+            return True
+
+        return super().__instancecheck__(instance)
+
+
+class MultiDict(dict[K, V], MutableMultiMapping[K, V], metaclass=_CompatMeta):
     """A :class:`MultiDict` is a dictionary subclass customized to deal with
     multiple values for the same key which is for example used by the parsing
     functions in the wrappers.  This is necessary because some HTML form
@@ -647,60 +663,53 @@ class MultiDict(dict[K, V], MutableMultiMapping[K, V]):
         return f"{type(self).__name__}({list(self.items(multi=True))!r})"
 
 
-class CombinedMultiDict(ImmutableMultiDictMixin[K, V], MultiDict[K, V]):  # type: ignore[misc]
-    """A read only :class:`MultiDict` that you can pass multiple :class:`MultiDict`
-    instances as sequence and it will combine the return values of all wrapped
-    dicts:
+class CombinedMultiDict(MultiMapping[K, V]):
+    """A combined read-only view of multiple multidicts. The lists from
+    each dict are concatenated.
 
     >>> from werkzeug.datastructures import MultiDict
     >>> from werkzeug.datastructures import CombinedMultiDict
-    >>> post = MultiDict([('foo', 'bar')])
-    >>> get = MultiDict([('blub', 'blah')])
-    >>> combined = CombinedMultiDict([get, post])
-    >>> combined['foo']
-    'bar'
-    >>> combined['blub']
-    'blah'
-
-    This works for all read operations and will raise a `TypeError` for
-    methods that usually change data which isn't possible.
-
-    From Werkzeug 0.3 onwards, the `KeyError` raised by this class is also a
-    subclass of the :exc:`~exceptions.BadRequest` HTTP exception and will
-    render a page for a ``400 BAD REQUEST`` if caught in a catch-all for HTTP
-    exceptions.
+    >>> get = MultiDict([('a', 1)])
+    >>> post = MultiDict([('a', 2), ('b', 1)])
+    >>> values = CombinedMultiDict([get, post])
+    >>> values['a']
+    1
+    >>> values['b']
+    1
+    >>> values.getlist('b')
+    [1, 2]
 
     .. versionchanged:: 3.2
         Moved from ``structures`` to ``multi`` module.
+
+        Inherits ``MultiMapping`` instead of ``MultiDict``. Compatibility with
+        ``isinstance(d, MultiDict)`` is deprecated and will be removed in
+        Werkzeug 4.0.
     """
 
     def __reduce__(self) -> t.Any:
         return type(self), (self.dicts,)
 
     def __init__(self, dicts: cabc.Iterable[MultiMapping[K, V]] | None = None) -> None:
-        super().__init__()
         self.dicts: list[MultiMapping[K, V]] = list(dicts or ())
-
-    @classmethod
-    def fromkeys(cls, keys: t.Any, value: t.Any = None) -> t.NoReturn:
-        raise TypeError(f"Cannot use 'fromkeys' to create {cls.__name__!r}.")
 
     def __getitem__(self, key: K) -> V:
         for d in self.dicts:
             if key in d:
                 return d[key]
+
         raise BadRequestKeyError(key)
 
-    @t.overload  # type: ignore[override]
-    def get(self, key: K) -> V | None: ...
     @t.overload
-    def get(self, key: K, default: V) -> V: ...
+    def get(self, key: K, /) -> V | None: ...
     @t.overload
-    def get(self, key: K, default: T) -> V | T: ...
+    def get(self, key: K, default: V, /) -> V: ...
     @t.overload
-    def get(self, key: str, type: cabc.Callable[[V], T]) -> T | None: ...
+    def get(self, key: K, default: T, /) -> V | T: ...
     @t.overload
-    def get(self, key: str, default: T, type: cabc.Callable[[V], T]) -> T: ...
+    def get(self, key: K, /, *, type: t.Callable[[V], T]) -> T | None: ...
+    @t.overload
+    def get(self, key: K, default: T, /, *, type: t.Callable[[V], T]) -> T: ...
     def get(  # type: ignore[misc]
         self,
         key: K,
@@ -709,18 +718,20 @@ class CombinedMultiDict(ImmutableMultiDictMixin[K, V], MultiDict[K, V]):  # type
     ) -> V | T | None:
         for d in self.dicts:
             if key in d:
-                if type is not None:
-                    try:
-                        return type(d[key])
-                    except (ValueError, TypeError):
-                        continue
-                return d[key]
+                if type is None:
+                    return d[key]
+
+                try:
+                    return type(d[key])
+                except (ValueError, TypeError):
+                    continue
+
         return default
 
     @t.overload
-    def getlist(self, key: K, type: None = None) -> list[V]: ...
+    def getlist(self, key: K, /, *, type: None = None) -> list[V]: ...
     @t.overload
-    def getlist(self, key: K, type: cabc.Callable[[V], T]) -> list[T]: ...
+    def getlist(self, key: K, /, *, type: t.Callable[[V], T]) -> list[T]: ...
     def getlist(
         self, key: K, type: cabc.Callable[[V], T] | None = None
     ) -> list[V] | list[T]:
@@ -760,9 +771,11 @@ class CombinedMultiDict(ImmutableMultiDictMixin[K, V], MultiDict[K, V]):  # type
 
     def lists(self) -> cabc.Iterable[tuple[K, list[V]]]:
         rv: dict[K, list[V]] = {}
+
         for d in self.dicts:
             for key, values in d.lists():
                 rv.setdefault(key, []).extend(values)
+
         return rv.items()
 
     def listvalues(self) -> cabc.Iterable[list[V]]:
@@ -784,10 +797,27 @@ class CombinedMultiDict(ImmutableMultiDictMixin[K, V], MultiDict[K, V]):  # type
         return len(self._keys_impl())
 
     def __contains__(self, key: K) -> bool:  # type: ignore[override]
-        for d in self.dicts:
-            if key in d:
-                return True
-        return False
+        return any(key in d for d in self.dicts)
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}({self.dicts!r})"
+
+    @t.overload
+    def to_dict(self, *, flat: t.Literal[True] = True) -> dict[K, V]: ...
+    @t.overload
+    def to_dict(self, *, flat: t.Literal[False]) -> dict[K, list[V]]: ...
+    def to_dict(self, flat: bool = True) -> dict[K, V] | dict[K, list[V]]:
+        if flat:
+            return dict(self.items())
+
+        return dict(self.lists())
+
+    def __or__(  # type: ignore[override]
+        self, other: cabc.Mapping[K, V | list[V] | tuple[V, ...] | set[V]], /
+    ) -> MultiDict[K, V]:
+        if not isinstance(other, cabc.Mapping):
+            return NotImplemented
+
+        rv = self.copy()
+        rv.update(other)
+        return rv
