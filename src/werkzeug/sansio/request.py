@@ -163,8 +163,10 @@ class Request:
             Invalid bytes remain percent encoded.
         """
         items = parse_qsl(
-            self.query_string.decode(),
+            # handle invalid raw bytes
+            self.query_string.decode(errors="werkzeug.url_quote"),
             keep_blank_values=True,
+            # handle invalid percent encoded bytes
             errors="werkzeug.url_quote",
         )
 

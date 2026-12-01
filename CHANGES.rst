@@ -312,6 +312,8 @@ Version 3.2.0
     temporary file.
 -   ``MultiDict.listvalues`` returns copies of the lists.
 -   ``MultiDict.update`` supports ``**kwargs`` assuming string keys.
+-   When decoding ``request.query_string`` for ``request.args``, invalid bytes
+    are percent encoded. :issue:`3356`
 
 
 Version 3.1.9
