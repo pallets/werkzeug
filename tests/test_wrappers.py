@@ -88,6 +88,14 @@ def test_query_string_is_bytes():
     assert req.query_string == b"foo=%2f"
 
 
+def test_args_invalid_utf8():
+    environ = create_environ()
+    environ["QUERY_STRING"] = "ref=\xff&ref=%FF&name=%C3%A9"
+    req = wrappers.Request(environ)
+    assert req.args.getlist("ref") == ["%FF", "%FF"]
+    assert req.args["name"] == "é"
+
+
 def test_request_repr():
     req = wrappers.Request.from_values("/foobar")
     assert "<Request 'http://localhost/foobar' [GET]>" == repr(req)
