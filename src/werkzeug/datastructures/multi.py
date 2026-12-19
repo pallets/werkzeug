@@ -136,8 +136,11 @@ def iter_multi_items(
         | cabc.Iterable[tuple[K, V]]
     ),
 ) -> cabc.Iterator[tuple[K, V]]:
-    """Iterates over the items of a mapping yielding keys and values
-    without dropping any from more complex structures.
+    """Yield ``(key, value)`` items from a mapping or iterable, allowing
+    multiple items for the same key.
+
+    :param mapping: A ``MultiMapping``, or a ``Mapping`` where each key can have
+        a single or multiple values, or an iterable of ``(key, value)`` items.
 
     .. versionchanged:: 3.2
         Moved from ``structures`` to ``multi`` module.
@@ -173,50 +176,30 @@ class _CompatMeta(abc.ABCMeta):
 
 
 class MultiDict(dict[K, V], MutableMultiMapping[K, V], metaclass=_CompatMeta):
-    """A :class:`MultiDict` is a dictionary subclass customized to deal with
-    multiple values for the same key which is for example used by the parsing
-    functions in the wrappers.  This is necessary because some HTML form
-    elements pass multiple values for the same key.
+    """A :class:`dict` that stores a list of values for each key. The ``dict``
+    API will return the first value for each key. Additional ``list`` methods
+    allow working with the list of values.
 
-    :class:`MultiDict` implements all standard dictionary methods.
-    Internally, it saves all values for a key as a list, but the standard dict
-    access methods will only return the first value for a key. If you want to
-    gain access to the other values, too, you have to use the `list` methods as
-    explained below.
+    This is useful for HTML form data and HTTP cookies, which can provide
+    multiple values for the same key. Any ``KeyError`` is replaced with
+    :exc:`.BadRequestKeyError`, which can be returned as a 400 error
+    indicating the client didn't provide the expected data.
 
-    Basic Usage:
-
-    >>> d = MultiDict([('a', 'b'), ('a', 'c')])
-    >>> d
-    MultiDict([('a', 'b'), ('a', 'c')])
-    >>> d['a']
-    'b'
-    >>> d.getlist('a')
-    ['b', 'c']
-    >>> 'a' in d
-    True
-
-    It behaves like a normal dict thus all dict functions will only return the
-    first value when multiple values for one key are found.
-
-    From Werkzeug 0.3 onwards, the `KeyError` raised by this class is also a
-    subclass of the :exc:`~exceptions.BadRequest` HTTP exception and will
-    render a page for a ``400 BAD REQUEST`` if caught in a catch-all for HTTP
-    exceptions.
-
-    A :class:`MultiDict` can be constructed from an iterable of
-    ``(key, value)`` tuples, a dict, a :class:`MultiDict` or from Werkzeug 0.2
-    onwards some keyword parameters.
-
-    :param mapping: the initial value for the :class:`MultiDict`.  Either a
-                    regular dict, an iterable of ``(key, value)`` tuples
-                    or `None`.
+    :param mapping: The initial data. A ``MultiMapping``, or a ``Mapping`` where
+        each key can have a single or multiple values, or an iterable of
+        ``(key, value)`` items.
 
     .. versionchanged:: 3.2
         Moved from ``structures`` to ``multi`` module.
 
     .. versionchanged:: 3.1
         Implement ``|`` and ``|=`` operators.
+
+    .. versionchanged:: 0.3
+        Replaces ``KeyError`` with ``BadRequestKeyError``.
+
+    .. versionchanged:: 0.2
+        Accepts a ``dict`` of initial data.
     """
 
     def __init__(
@@ -270,62 +253,62 @@ class MultiDict(dict[K, V], MutableMultiMapping[K, V], metaclass=_CompatMeta):
         return super().__iter__()
 
     def __getitem__(self, key: K) -> V:
-        """Return the first data value for this key;
-        raises KeyError if not found.
+        """Return the first value for a key.
 
-        :param key: The key to be looked up.
-        :raise KeyError: if the key does not exist.
+        :param key: The key to get.
+        :raise .BadRequestKeyError: If the key does not exist.
         """
-
-        if key in self:
-            lst = super().__getitem__(key)
-            if len(lst) > 0:  # type: ignore[arg-type]
-                return lst[0]  # type: ignore[index,no-any-return]
-        raise BadRequestKeyError(key)
+        try:
+            return super().__getitem__(key)[0]  # type: ignore[no-any-return,index]
+        except (KeyError, IndexError):
+            raise BadRequestKeyError(key) from None
 
     def __setitem__(self, key: K, value: V) -> None:
-        """Like :meth:`add` but removes an existing key first.
+        """Set a value for a key, clearing existing values.
 
-        :param key: the key for the value.
-        :param value: the value to set.
+        :param key: The key to set.
+        :param value: The value to set.
         """
         super().__setitem__(key, [value])  # type: ignore[assignment]
 
     def add(self, key: K, value: V) -> None:
-        """Adds a new value for the key.
+        """Append a value to the list of values for a key.
+
+        :param key: The key to append to.
+        :param value: The value to append.
 
         .. versionadded:: 0.6
-
-        :param key: the key for the value.
-        :param value: the value to add.
         """
-        super().setdefault(key, []).append(value)  # type: ignore[arg-type,attr-defined]
+        if key in self:
+            super().__getitem__(key).append(value)  # type: ignore[attr-defined]
+        else:
+            self[key] = value
 
     @t.overload  # type: ignore[override]
-    def get(self, key: K) -> V | None: ...
+    def get(self, key: K, /) -> V | None: ...
     @t.overload
-    def get(self, key: K, default: V) -> V: ...
+    def get(self, key: K, default: V, /) -> V: ...
     @t.overload
-    def get(self, key: K, default: T) -> V | T: ...
+    def get(self, key: K, default: T, /) -> V | T: ...
     @t.overload
-    def get(self, key: str, type: cabc.Callable[[V], T]) -> T | None: ...
+    def get(self, key: str, /, *, type: cabc.Callable[[V], T]) -> T | None: ...
     @t.overload
-    def get(self, key: str, default: T, type: cabc.Callable[[V], T]) -> T: ...
+    def get(self, key: str, default: T, /, *, type: cabc.Callable[[V], T]) -> T: ...
     def get(  # type: ignore[misc]
         self,
         key: K,
         default: V | T | None = None,
         type: cabc.Callable[[V], T] | None = None,
     ) -> V | T | None:
-        """Get the first value for the key, or a default if it's not set.
+        """Get the first value for a key, or a default if it's not set.
 
         :param key: The key to get.
         :param default: The value to return if the key is not set.
         :param type: Convert the value using this function. If it raises a
-            ``TypeError`` or ``ValueError``, return ``default``.
+            ``ValueError`` or ``TypeError``, return ``default``.
 
         .. versionchanged:: 3.0.2
-           Returns the default value on :exc:`TypeError`, too.
+           Returns the default value on ``TypeError``.
         """
         try:
             rv = self[key]
@@ -341,21 +324,19 @@ class MultiDict(dict[K, V], MutableMultiMapping[K, V], metaclass=_CompatMeta):
             return default
 
     @t.overload
-    def getlist(self, key: K, type: None = None) -> list[V]: ...
+    def getlist(self, key: K, /, *, type: None = None) -> list[V]: ...
     @t.overload
-    def getlist(self, key: K, type: cabc.Callable[[V], T]) -> list[T]: ...
+    def getlist(self, key: K, /, *, type: cabc.Callable[[V], T]) -> list[T]: ...
     def getlist(
         self, key: K, type: cabc.Callable[[V], T] | None = None
     ) -> list[V] | list[T]:
-        """Return the list of items for a given key. If that key is not in the
-        `MultiDict`, the return value will be an empty list.  Just like `get`,
-        `getlist` accepts a `type` parameter.  All items will be converted
-        with the callable defined there.
+        """Get the list of values for a key, empty if it's not set.
 
-        :param key: The key to be looked up.
-        :param type: Callable to convert each value. If a ``ValueError`` or
-            ``TypeError`` is raised, the value is omitted.
-        :return: a :class:`list` of all the values for the key.
+        The list is a copy, modifying it does not modify the dict.
+
+        :param key: The key to get.
+        :param type: Convert each value using this function. If it raises a
+            ``ValueError`` or ``TypeError``, that value is omitted.
 
         .. versionchanged:: 3.1
             Catches ``TypeError`` in addition to ``ValueError``.
@@ -364,45 +345,46 @@ class MultiDict(dict[K, V], MutableMultiMapping[K, V], metaclass=_CompatMeta):
             rv: list[V] = super().__getitem__(key)  # type: ignore[assignment]
         except KeyError:
             return []
+
         if type is None:
             return list(rv)
+
         result = []
+
         for item in rv:
             try:
                 result.append(type(item))
             except (ValueError, TypeError):
                 pass
+
         return result
 
-    def setlist(self, key: K, new_list: cabc.Iterable[V]) -> None:
-        """Remove the old values for a key and add new ones.  Note that the list
-        you pass the values in will be shallow-copied before it is inserted in
-        the dictionary.
+    def setlist(self, key: K, values: cabc.Iterable[V]) -> None:
+        """Set a list of values for a key, replacing existing values.
 
-        >>> d = MultiDict()
-        >>> d.setlist('foo', ['1', '2'])
-        >>> d['foo']
-        '1'
-        >>> d.getlist('foo')
-        ['1', '2']
+        If the list is empty, the key is removed.
 
-        :param key: The key for which the values are set.
-        :param new_list: An iterable with the new values for the key.  Old values
-                         are removed first.
+        The list is copied, modifying it does not modify the dict.
+
+        :param key: The key to set.
+        :param values: The values to convert to a list and set.
         """
-        super().__setitem__(key, list(new_list))  # type: ignore[assignment]
+        values = list(values)
+
+        if not values:
+            super().pop(key, None)
+        else:
+            super().__setitem__(key, values)  # type: ignore[assignment]
 
     @t.overload
     def setdefault(self, key: K) -> None: ...
     @t.overload
     def setdefault(self, key: K, default: V) -> V: ...
     def setdefault(self, key: K, default: V | None = None) -> V | None:
-        """Returns the value for the key if it is in the dict, otherwise it
-        returns `default` and sets that value for `key`.
+        """Get the first value for a key, setting a default if it's not set.
 
-        :param key: The key to be looked up.
-        :param default: The default value to be returned if the key is not
-                        in the dict.  If not further specified it's `None`.
+        :param key: The key to get.
+        :param default: The value to set if the key is not set.
         """
         if key not in self:
             self[key] = default  # type: ignore[assignment]
@@ -410,35 +392,29 @@ class MultiDict(dict[K, V], MutableMultiMapping[K, V], metaclass=_CompatMeta):
         return self[key]
 
     def setlistdefault(
-        self, key: K, default_list: cabc.Iterable[V] | None = None
+        self, key: K, default: cabc.Iterable[V] | None = None
     ) -> list[V]:
-        """Like `setdefault` but sets multiple values.  The list returned
-        is not a copy, but the list that is actually used internally.  This
-        means that you can put new values into the dict by appending items
-        to the list:
+        """Get the list of values for a key, setting a default if it's not set.
 
-        >>> d = MultiDict({"foo": 1})
-        >>> d.setlistdefault("foo").extend([2, 3])
-        >>> d.getlist("foo")
-        [1, 2, 3]
+        The default is copied, modifying it does not modify the dict.
 
-        :param key: The key to be looked up.
-        :param default_list: An iterable of default values.  It is either copied
-                             (in case it was a list) or converted into a list
-                             before returned.
-        :return: a :class:`list`
+        The returned list is not a copy, it can be modified to modify the dict.
+        Ensure that the list contains at least one value.
+
+        :param key: The key to get.
+        :param default: The values to set if the key is not set. Defaults to an
+            empty list.
         """
         if key not in self:
-            super().__setitem__(key, list(default_list or ()))  # type: ignore[assignment]
+            super().__setitem__(key, list(default or ()))  # type: ignore[assignment]
 
         return super().__getitem__(key)  # type: ignore[return-value]
 
     def items(self, multi: bool = False) -> cabc.Iterable[tuple[K, V]]:  # type: ignore[override]
-        """Return an iterator of ``(key, value)`` pairs.
+        """Yield ``(key, value)`` items.
 
-        :param multi: If set to `True` the iterator returned will have a pair
-                      for each value of each key.  Otherwise it will only
-                      contain pairs for the first value of each key.
+        :param multi: Yield an item for every value of each key, rather than
+            only the first value.
         """
         values: list[V]
 
@@ -450,36 +426,44 @@ class MultiDict(dict[K, V], MutableMultiMapping[K, V], metaclass=_CompatMeta):
                 yield key, values[0]
 
     def lists(self) -> cabc.Iterable[tuple[K, list[V]]]:
-        """Return a iterator of ``(key, values)`` pairs, where values is the list
-        of all values associated with the key."""
+        """Yield ``(key, values)`` items, one item per key with a list of
+        values.
+
+        The lists are copies, modifying them does not modify the dict.
+        """
         values: list[V]
 
         for key, values in super().items():  # type: ignore[assignment]
-            yield key, list(values)
+            yield key, values[:]
 
     def values(self) -> cabc.Iterable[V]:  # type: ignore[override]
-        """Returns an iterator of the first value on every key's value list."""
+        """Yield the first value for each key."""
         values: list[V]
 
         for values in super().values():  # type: ignore[assignment]
             yield values[0]
 
     def listvalues(self) -> cabc.Iterable[list[V]]:
-        """Return an iterator of all values associated with a key.  Zipping
-        :meth:`keys` and this is the same as calling :meth:`lists`:
+        """Yield the list of values for each key.
 
-        >>> d = MultiDict({"foo": [1, 2, 3]})
-        >>> zip(d.keys(), d.listvalues()) == d.lists()
-        True
+        The lists are copies, modifying them does not modify the dict.
         """
-        return super().values()  # type: ignore[return-value]
+        values: list[V]
+
+        for values in super().values():  # type: ignore[assignment]
+            yield values[:]
 
     def copy(self) -> t.Self:
-        """Return a shallow copy of this object."""
+        """Return a shallow copy of the data. Modifying the copy's keys or lists
+        will not modify the original. However, the values refer to the same
+        objects, which may be mutable.
+        """
         return self.__class__(self)
 
     def deepcopy(self, memo: t.Any = None) -> t.Self:
-        """Return a deep copy of this object."""
+        """Return a deep copy of the data. Like :meth:`copy`, but the values are
+        also copied.
+        """
         return self.__class__(deepcopy(self.to_dict(flat=False), memo))
 
     @t.overload
@@ -487,17 +471,14 @@ class MultiDict(dict[K, V], MutableMultiMapping[K, V], metaclass=_CompatMeta):
     @t.overload
     def to_dict(self, flat: t.Literal[False]) -> dict[K, list[V]]: ...
     def to_dict(self, flat: bool = True) -> dict[K, V] | dict[K, list[V]]:
-        """Return the contents as regular dict.  If `flat` is `True` the
-        returned dict will only have the first item present, if `flat` is
-        `False` all values will be returned as lists.
+        """Convert the data to a plain ``dict``.
 
-        :param flat: If set to `False` the dict returned will have lists
-                     with all the values in it.  Otherwise it will only
-                     contain the first value for each key.
-        :return: a :class:`dict`
+        :param flat: Use the first value for each key. If ``False``, use a copy
+            of the list of values for each key.
         """
         if flat:
             return dict(self.items())
+
         return dict(self.lists())
 
     @t.overload  # type: ignore[override]
@@ -534,22 +515,15 @@ class MultiDict(dict[K, V], MutableMultiMapping[K, V], metaclass=_CompatMeta):
         /,
         **kwargs: V | list[V] | tuple[V, ...] | set[V],
     ) -> None:
-        """update() extends rather than replaces existing key lists:
+        """Update keys with additional values. Unlike, ``dict``, keys are not
+        replaced, instead the list of values is extended.
 
-        >>> a = MultiDict({'x': 1})
-        >>> b = MultiDict({'x': 2, 'y': 3})
-        >>> a.update(b)
-        >>> a
-        MultiDict([('y', 3), ('x', 1), ('x', 2)])
-
-        If the value list for a key in ``other_dict`` is empty, no new values
-        will be added to the dict and the key will not be created:
-
-        >>> x = {'empty_list': []}
-        >>> y = MultiDict()
-        >>> y.update(x)
-        >>> y
-        MultiDict([])
+        :param mapping: The additional data. A ``MultiMapping``, or a
+            ``Mapping`` where each key can have a single or multiple values, or
+            an iterable of ``(key, value)`` items.
+        :param kwargs: Additional data as keyword arguments, applied after
+            ``mapping``. This should only be used when the dict's keys are
+            strings.
 
         .. versionchanged:: 3.2
             Support ``**kwargs``.
@@ -563,6 +537,11 @@ class MultiDict(dict[K, V], MutableMultiMapping[K, V], metaclass=_CompatMeta):
     def __or__(  # type: ignore[override]
         self, other: cabc.Mapping[K, V | list[V] | tuple[V, ...] | set[V]]
     ) -> t.Self:
+        """Create a new instance by combining this and another.
+
+        :param other: The other data to combine. A ``MultiMapping``, or a
+        ``Mapping`` where each key can have a single or multiple values.
+        """
         if not isinstance(other, cabc.Mapping):
             return NotImplemented
 
@@ -577,6 +556,12 @@ class MultiDict(dict[K, V], MutableMultiMapping[K, V], metaclass=_CompatMeta):
             | cabc.Iterable[tuple[K, V]]
         ),
     ) -> t.Self:
+        """Update keys with additional values. Equivalent to :meth:`update`.
+
+        :param other: The additional data. A ``MultiMapping``, or a ``Mapping``
+            where each key can have a single or multiple values, or an iterable
+            of ``(key, value)`` items.
+        """
         if not isinstance(other, (cabc.Mapping, cabc.Iterable)):
             return NotImplemented
 
@@ -594,60 +579,50 @@ class MultiDict(dict[K, V], MutableMultiMapping[K, V], metaclass=_CompatMeta):
         key: K,
         default: V | T = _missing,  # type: ignore[assignment]
     ) -> V | T:
-        """Pop the first item for a list on the dict.  Afterwards the
-        key is removed from the dict, so additional values are discarded:
+        """Get the first value for a key, and remove the key.
 
-        >>> d = MultiDict({"foo": [1, 2, 3]})
-        >>> d.pop("foo")
-        1
-        >>> "foo" in d
-        False
-
-        :param key: the key to pop.
-        :param default: if provided the value to return if the key was
-                        not in the dictionary.
+        :param key: The key to get and remove.
+        :param default: The value to return if the key is not set.
+        :raise .BadRequestKeyError: If the key is not set and ``default`` is not
+            given.
         """
-        lst: list[V]
-
         try:
-            lst = super().pop(key)  # type: ignore[assignment]
-
-            if len(lst) == 0:
-                raise BadRequestKeyError(key)
-
-            return lst[0]
-        except KeyError:
+            return super().pop(key)[0]  # type: ignore[no-any-return,index]
+        except (KeyError, IndexError):
             if default is not _missing:
                 return default
 
             raise BadRequestKeyError(key) from None
 
     def popitem(self) -> tuple[K, V]:
-        """Pop an item from the dict."""
-        item: tuple[K, list[V]]
+        """Get a key and its first value, and remove the key.
 
+        :return: ``(key, value)``
+        :raise .BadRequestKeyError: If the dict is empty.
+        """
         try:
-            item = super().popitem()  # type: ignore[assignment]
-
-            if len(item[1]) == 0:
-                raise BadRequestKeyError(item[0])
-
-            return item[0], item[1][0]
-        except KeyError as e:
+            key, values = super().popitem()
+            return key, values[0]  # type: ignore[index]
+        except (KeyError, IndexError) as e:
             raise BadRequestKeyError(e.args[0]) from None
 
     def poplist(self, key: K) -> list[V]:
-        """Pop the list for a key from the dict.  If the key is not in the dict
-        an empty list is returned.
+        """Get the list of values for a key, and remove the key. The list is
+        empty if the key is not set.
+
+        :param key: The key to get and remove.
 
         .. versionchanged:: 0.5
-           If the key does no longer exist a list is returned instead of
-           raising an error.
+            Return an empty list instead of a ``KeyError``.
         """
         return super().pop(key, [])  # type: ignore[return-value]
 
     def popitemlist(self) -> tuple[K, list[V]]:
-        """Pop a ``(key, list)`` tuple from the dict."""
+        """Get a key and its list of values, and remove the key.
+
+        :return: ``(key, values)``
+        :raise .BadRequestKeyError: If the dict is empty.
+        """
         try:
             return super().popitem()  # type: ignore[return-value]
         except KeyError as e:
@@ -672,11 +647,11 @@ class CombinedMultiDict(MultiMapping[K, V]):
     >>> get = MultiDict([('a', 1)])
     >>> post = MultiDict([('a', 2), ('b', 1)])
     >>> values = CombinedMultiDict([get, post])
-    >>> values['a']
+    >>> values["a"]
     1
-    >>> values['b']
+    >>> values["b"]
     1
-    >>> values.getlist('b')
+    >>> values.getlist("a")
     [1, 2]
 
     .. versionchanged:: 3.2
@@ -743,9 +718,8 @@ class CombinedMultiDict(MultiMapping[K, V]):
         return rv
 
     def _keys_impl(self) -> set[K]:
-        """This function exists so __len__ can be implemented more efficiently,
-        saving one list creation from an iterator.
-        """
+        # This function exists so __len__ can be implemented more efficiently,
+        # saving one list creation from an iterator.
         return set(k for d in self.dicts for k in d)
 
     def keys(self) -> cabc.Iterable[K]:  # type: ignore[override]

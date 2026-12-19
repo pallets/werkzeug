@@ -309,6 +309,8 @@ Version 3.2.0
     previously only on ``TestResponse``. :pr:`3341`
 -   The test client always writes form data to ``BytesIO`` instead of a
     temporary file.
+-   ``MultiDict.listvalues`` returns copies of the lists.
+-   ``MultiDict.update`` supports ``**kwargs`` assuming string keys.
 
 
 Version 3.1.9
