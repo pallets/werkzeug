@@ -33,6 +33,7 @@ Version 3.2.0
     inherits ``MutableMultiMapping``. Updated annotations to enforce mutability
     through type checking instead of ``ImmutableMultiDict``.
 -   ``CombinedMultiDict`` inherits ``MultiMapping`` instead of ``MultiDict``.
+-   ``MultiDict.deepcopy`` is deprecated. Use ``copy.deepcopy`` instead.
 -   All structured header classes in ``werkzeug.datastructures`` have a
     ``from_header`` class method, and a ``to_header`` method. Corresponding
     parsing functions in ``werkzeug.http`` are deprecated: ``dump_csp_header``,

@@ -475,13 +475,24 @@ class MultiDict(dict[K, V], MutableMultiMapping[K, V], metaclass=_CompatMeta):
         will not modify the original. However, the values refer to the same
         objects, which may be mutable.
         """
-        return self.__class__(self)
+        return self.__copy__()
 
     def deepcopy(self, memo: t.Any = None) -> t.Self:
         """Return a deep copy of the data. Like :meth:`copy`, but the values are
         also copied.
+
+        .. deprecated:: 3.2
+            Will be removed in Werkzeug 4.0. Use ``copy.deepcopy`` instead.
         """
-        return self.__class__(deepcopy(self.to_dict(flat=False), memo))
+        import warnings
+
+        warnings.warn(
+            "The 'MultiDict.deepcopy' method is deprecated and will be removed in"
+            " Werkzeug 4.0. Use 'copy.deepcopy' instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return self.__deepcopy__(memo=memo)
 
     @t.overload
     def to_dict(self, flat: t.Literal[True] = ...) -> dict[K, V]: ...
@@ -646,10 +657,10 @@ class MultiDict(dict[K, V], MutableMultiMapping[K, V], metaclass=_CompatMeta):
             raise BadRequestKeyError(e.args[0]) from None
 
     def __copy__(self) -> t.Self:
-        return self.copy()
+        return self.__class__(self)
 
     def __deepcopy__(self, memo: t.Any) -> t.Self:
-        return self.deepcopy(memo=memo)
+        return self.__class__(deepcopy(dict(super().items()), memo))
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}({list(self.items(multi=True))!r})"
@@ -773,11 +784,9 @@ class CombinedMultiDict(MultiMapping[K, V]):
         return (x[1] for x in self.lists())
 
     def copy(self) -> MultiDict[K, V]:  # type: ignore[override]
-        """Return a shallow mutable copy of this object.
-
-        This returns a :class:`MultiDict` representing the data at the
-        time of copying. The copy will no longer reflect changes to the
-        wrapped dicts.
+        """Create a :class:`MultiDict` from the combined data. The copy will not
+        reflect further changes to the combined dicts. However, the values refer
+        to the same objects, which may be mutable.
 
         .. versionchanged:: 0.15
             Return a mutable ``MultiDict``.
