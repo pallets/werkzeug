@@ -4,8 +4,12 @@ Data Structures
 .. module:: werkzeug.datastructures
 
 
-MultiDict
----------
+Multi-Value Mapping
+-------------------
+
+.. autoclass:: MultiMapping
+
+.. autoclass:: MutableMultiMapping
 
 .. autoclass:: MultiDict
     :members:

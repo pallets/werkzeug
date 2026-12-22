@@ -25,8 +25,15 @@ Version 3.2.0
     -   ``UpdateDictMixin`` is deprecated. Use ``CallbackDict`` instead.
     -   ``TypeConversionDict`` and ``ImmutableTypeConversionDict`` are
         deprecated. Type converting ``get`` is still available on ``MultiDict``
-        and ``ImmutableMultiDict``.
+        and ``CombinedMultiDict``.
+    -   ``ImmutableMultiDict`` and ``ImmutableMultiDictMixin`` are deprecated.
+        Use ``MultiMapping`` and ``MutableMultiMapping`` for typing.
 
+-   Added ``MultiMapping`` and ``MutableMultiMapping`` types. ``MultiDict``
+    inherits ``MutableMultiMapping``. Updated annotations to enforce mutability
+    through type checking instead of ``ImmutableMultiDict``.
+-   ``CombinedMultiDict`` inherits ``MultiMapping`` instead of ``MultiDict``.
+-   ``MultiDict.deepcopy`` is deprecated. Use ``copy.deepcopy`` instead.
 -   All structured header classes in ``werkzeug.datastructures`` have a
     ``from_header`` class method, and a ``to_header`` method. Corresponding
     parsing functions in ``werkzeug.http`` are deprecated: ``dump_csp_header``,
@@ -55,7 +62,7 @@ Version 3.2.0
     ``list_storage_class`` attributes, and the ``cls`` parameter to
     ``parse_cookie``, ``parse_form_data``, and ``FormDataParser``, are
     deprecated. ``Request.form``, ``files``, ``args``, and ``cookies`` will
-    always be ``ImmutableMultiDict``. ``Request.access_route`` will always be
+    always be ``MultiMapping``. ``Request.access_route`` will always be
     ``Sequence``. These were previously overridable to allow ordered data
     structures when needed, but Python's ``dict`` now guarantees order. This
     improves static typing. :pr:`3169`
@@ -303,6 +310,8 @@ Version 3.2.0
     previously only on ``TestResponse``. :pr:`3341`
 -   The test client always writes form data to ``BytesIO`` instead of a
     temporary file.
+-   ``MultiDict.listvalues`` returns copies of the lists.
+-   ``MultiDict.update`` supports ``**kwargs`` assuming string keys.
 
 
 Version 3.1.9

@@ -90,10 +90,8 @@ def _is_resource_modified(
     return not unmodified
 
 
-def parse_cookie(
-    cookie: str | None = None, **kwargs: t.Any
-) -> ds.ImmutableMultiDict[str, str]:
-    """Parse cookies from a ``Cookie`` header as an :class:`.ImmutableMultiDict`.
+def parse_cookie(cookie: str | None = None, **kwargs: t.Any) -> ds.MultiDict[str, str]:
+    """Parse cookies from a ``Cookie`` header as an :class:`.MultiDict`.
 
     :param cookie: The ``Cookie`` header.
 
@@ -102,7 +100,7 @@ def parse_cookie(
 
     .. versionchanged:: 3.2
         The ``cls`` parameter is deprecated and will be removed in Werkzeug 4.0.
-        It will always be ``ImmutableMultiDict``.
+        It will always be ``MultiDict``.
 
     .. versionchanged:: 3.0
         Passing bytes, and the ``charset`` and ``errors`` parameters, were removed.

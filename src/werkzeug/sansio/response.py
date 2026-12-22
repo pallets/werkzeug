@@ -10,12 +10,12 @@ from .._header_property import make_structure_on_update
 from .._header_property import structure_property
 from ..datastructures.auth import WWWAuthenticate
 from ..datastructures.cache_control import ResponseCacheControl
+from ..datastructures.callback import CallbackDict
 from ..datastructures.csp import ContentSecurityPolicy
 from ..datastructures.etag import ETag
 from ..datastructures.headers import Headers
 from ..datastructures.range import ContentRange
 from ..datastructures.set import HeaderSet
-from ..datastructures.structures import CallbackDict
 from ..http import _dump_age
 from ..http import _dump_retry_after
 from ..http import _load_age

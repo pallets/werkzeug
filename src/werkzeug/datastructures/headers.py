@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import builtins
 import collections.abc as cabc
 import re
 import typing as t
@@ -9,8 +10,8 @@ from .._internal import _missing
 from ..exceptions import BadRequestKeyError
 from ..http import dump_options_header
 from .mixins import ImmutableHeadersMixin
-from .structures import iter_multi_items
-from .structures import MultiDict
+from .multi import iter_multi_items
+from .multi import MultiMapping
 
 T = t.TypeVar("T")
 
@@ -63,7 +64,6 @@ class Headers:
         self,
         defaults: (
             Headers
-            | MultiDict[str, t.Any]
             | cabc.Mapping[str, t.Any | list[t.Any] | tuple[t.Any, ...] | set[t.Any]]
             | cabc.Iterable[tuple[str, t.Any]]
             | None
@@ -228,7 +228,6 @@ class Headers:
         self,
         arg: (
             Headers
-            | MultiDict[str, t.Any]
             | cabc.Mapping[str, t.Any | list[t.Any] | tuple[t.Any, ...] | set[t.Any]]
             | cabc.Iterable[tuple[str, t.Any]]
             | None
@@ -507,15 +506,14 @@ class Headers:
         self,
         arg: (
             Headers
-            | MultiDict[str, t.Any]
             | cabc.Mapping[
-                str, t.Any | list[t.Any] | tuple[t.Any, ...] | cabc.Set[t.Any]
+                str, t.Any | list[t.Any] | tuple[t.Any, ...] | builtins.set[t.Any]
             ]
             | cabc.Iterable[tuple[str, t.Any]]
             | None
         ) = None,
         /,
-        **kwargs: t.Any | list[t.Any] | tuple[t.Any, ...] | cabc.Set[t.Any],
+        **kwargs: t.Any | list[t.Any] | tuple[t.Any, ...] | builtins.set[t.Any],
     ) -> None:
         """Replace headers in this object with items from another
         headers object and keyword arguments.
@@ -534,7 +532,7 @@ class Headers:
         .. versionadded:: 1.0
         """
         if arg is not None:
-            if isinstance(arg, (Headers, MultiDict)):
+            if isinstance(arg, (Headers, MultiMapping)):
                 for key in arg.keys():
                     self.setlist(key, arg.getlist(key))
             elif isinstance(arg, cabc.Mapping):
@@ -556,7 +554,7 @@ class Headers:
     def __or__(
         self,
         other: cabc.Mapping[
-            str, t.Any | list[t.Any] | tuple[t.Any, ...] | cabc.Set[t.Any]
+            str, t.Any | list[t.Any] | tuple[t.Any, ...] | builtins.set[t.Any]
         ],
     ) -> t.Self:
         if not isinstance(other, cabc.Mapping):
@@ -569,7 +567,9 @@ class Headers:
     def __ior__(
         self,
         other: (
-            cabc.Mapping[str, t.Any | list[t.Any] | tuple[t.Any, ...] | cabc.Set[t.Any]]
+            cabc.Mapping[
+                str, t.Any | list[t.Any] | tuple[t.Any, ...] | builtins.set[t.Any]
+            ]
             | cabc.Iterable[tuple[str, t.Any]]
         ),
     ) -> t.Self:

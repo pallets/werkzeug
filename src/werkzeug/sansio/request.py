@@ -14,10 +14,11 @@ from ..datastructures.auth import Authorization
 from ..datastructures.cache_control import RequestCacheControl
 from ..datastructures.etag import ETagSet
 from ..datastructures.headers import Headers
+from ..datastructures.multi import MultiDict
+from ..datastructures.multi import MultiMapping
 from ..datastructures.range import IfRange
 from ..datastructures.range import Range
 from ..datastructures.set import HeaderSet
-from ..datastructures.structures import ImmutableMultiDict
 from ..http import parse_cookie
 from ..http import parse_date
 from ..http import parse_list_header
@@ -63,7 +64,7 @@ class Request:
     #: The class to use for :attr:`args`, :attr:`form`, and :attr:`files`.
     #:
     #: .. deprecated:: 3.2
-    #:     Will be removed in Werkzeug 4.0. It will always be ``ImmutableMultiDict``.
+    #:     Will be removed in Werkzeug 4.0. It will always be ``MultiDict``.
     #:
     #: .. versionadded:: 0.6
     parameter_storage_class: None = None
@@ -71,7 +72,7 @@ class Request:
     #: The class to use for parsed dict values, such as :attr:`cookies`.
     #:
     #: .. deprecated:: 3.2
-    #:     Will be removed in Werkzeug 4.0. It will always be ``ImmutableMultiDict``.
+    #:     Will be removed in Werkzeug 4.0. It will always be ``MultiDict``.
     #:
     #: .. versionchanged:: 1.0.0
     #:     Changed to ``ImmutableMultiDict`` to support multiple values.
@@ -155,9 +156,8 @@ class Request:
         return f"<{type(self).__name__} {url!r} [{self.method}]>"
 
     @cached_property
-    def args(self) -> ImmutableMultiDict[str, str]:
-        """The parsed URL query parameters (the ``?key=value&a=b`` part of a
-        URL) as an :class:`ImmutableMultiDict`.
+    def args(self) -> MultiMapping[str, str]:
+        """The parsed URL query parameters (the ``?key=value&a=b`` part of a URL).
 
         .. versionchanged:: 2.3
             Invalid bytes remain percent encoded.
@@ -173,13 +173,13 @@ class Request:
 
             warnings.warn(
                 "Setting 'Request.parameter_storage_class' is deprecated and will be"
-                " removed in Werkzeug 4.0. It will always be 'ImmutableMultiDict'.",
+                " removed in Werkzeug 4.0. It will always be 'MultiDict'.",
                 DeprecationWarning,
                 stacklevel=2,
             )
             return self.parameter_storage_class(items)
 
-        return ImmutableMultiDict(items)
+        return MultiDict(items)
 
     @cached_property
     def access_route(self) -> cabc.Sequence[str]:
@@ -260,9 +260,8 @@ class Request:
         )
 
     @cached_property
-    def cookies(self) -> ImmutableMultiDict[str, str]:
-        """A :class:`dict` with the contents of all cookies transmitted with
-        the request."""
+    def cookies(self) -> MultiMapping[str, str]:
+        """The parsed cookies."""
         combined_cookie = ";".join(self.headers.getlist("Cookie"))
         kwargs: dict[str, t.Any] = {}
 
@@ -271,7 +270,7 @@ class Request:
 
             warnings.warn(
                 "Setting 'Request.dict_storage_class' is deprecated and will be"
-                " removed in Werkzeug 4.0. It will always be 'ImmutableMultiDict'.",
+                " removed in Werkzeug 4.0. It will always be 'MultiDict'.",
                 DeprecationWarning,
                 stacklevel=2,
             )

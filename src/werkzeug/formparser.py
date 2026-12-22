@@ -10,8 +10,8 @@ from urllib.parse import parse_qsl
 from ._internal import _plain_int
 from .datastructures.file_storage import FileStorage
 from .datastructures.headers import Headers
-from .datastructures.structures import ImmutableMultiDict
-from .datastructures.structures import MultiDict
+from .datastructures.multi import MultiDict
+from .datastructures.multi import MultiMapping
 from .exceptions import RequestEntityTooLarge
 from .http import parse_options_header
 from .sansio.multipart import Data
@@ -22,7 +22,9 @@ from .sansio.multipart import MultipartDecoder
 from .sansio.multipart import NeedData
 
 F = t.TypeVar("F", bound=t.Callable[..., t.Any])
-t_parse_result = tuple[t.IO[bytes], MultiDict[str, str], MultiDict[str, FileStorage]]
+t_parse_result = tuple[
+    t.IO[bytes], MultiMapping[str, str], MultiMapping[str, FileStorage]
+]
 
 
 class TStreamFactory(t.Protocol):
@@ -91,8 +93,6 @@ def _parse_form_data(
         parts are received, raise :exc:`.RequestEntityTooLarge`. This is an
         additional check, it does not replace using a limited stream and
         ``max_content_length``.
-    :param cls: an optional dict class to use.  If this is not specified
-                       or `None` the default :class:`MultiDict` is used.
     :param silent: If set to False parsing errors will not be caught.
     :return: A tuple in the form ``(stream, form, files)``.
 
@@ -101,8 +101,8 @@ def _parse_form_data(
         instead.
 
     .. versionchanged:: 3.2
-        The ``cls`` parameter is deprecated and will be removed in Werkzeug 4.0. It will
-        always be ``ImmutableMultiDict``.
+        The ``cls`` parameter is deprecated and will be removed in Werkzeug 4.0.
+        It will always be ``MultiDict``.
 
     .. versionchanged:: 3.1.9
         ``max_form_memory_size`` is not applied to
@@ -134,7 +134,7 @@ def _parse_form_data(
 
         warnings.warn(
             "The 'cls' parameter is deprecated and will be removed in Werkzeug 4.0."
-            " It will always be 'ImmutableMultiDict'.",
+            " It will always be 'MultiDict'.",
             DeprecationWarning,
             stacklevel=2,
         )
@@ -163,8 +163,6 @@ class _FormDataParser:
         parts are received, raise :exc:`.RequestEntityTooLarge`. This is an
         additional check, it does not replace using a limited stream and
         ``max_content_length``.
-    :param cls: an optional dict class to use.  If this is not specified
-                       or `None` the default :class:`MultiDict` is used.
     :param silent: If set to False parsing errors will not be caught.
 
     .. deprecated:: 3.2
@@ -173,7 +171,7 @@ class _FormDataParser:
 
     .. versionchanged:: 3.2
         The ``cls`` parameter and attribute are deprecated and will be removed
-        in Werkzeug 4.0. They will always be ``ImmutableMultiDict``.
+        in Werkzeug 4.0. They will always be ``MultiDict``.
 
     .. versionchanged:: 3.1.9
         ``max_form_memory_size`` is not applied to
@@ -211,12 +209,12 @@ class _FormDataParser:
 
             warnings.warn(
                 "The 'cls' parameter is deprecated and will be removed in Werkzeug 4.0."
-                " It will always be 'ImmutableMultiDict'.",
+                " It will always be 'MultiDict'.",
                 DeprecationWarning,
                 stacklevel=2,
             )
 
-        self.cls: type[ImmutableMultiDict[str, t.Any]] | None = kwargs.get("cls")
+        self.cls: type[MultiDict[str, t.Any]] | None = kwargs.get("cls")
         self.silent = silent
 
     def parse_from_environ(self, environ: wt.WSGIEnvironment) -> t_parse_result:
@@ -267,7 +265,7 @@ class _FormDataParser:
             if self.cls is not None:
                 return stream, self.cls(), self.cls()
 
-            return stream, ImmutableMultiDict(), ImmutableMultiDict()
+            return stream, MultiDict(), MultiDict()
 
         if options is None:
             options = {}
@@ -281,7 +279,7 @@ class _FormDataParser:
         if self.cls is not None:
             return stream, self.cls(), self.cls()
 
-        return stream, ImmutableMultiDict(), ImmutableMultiDict()
+        return stream, MultiDict(), MultiDict()
 
     def _parse_multipart(
         self,
@@ -331,7 +329,7 @@ class _FormDataParser:
         if self.cls is not None:
             return stream, self.cls(items), self.cls()
 
-        return stream, ImmutableMultiDict(items), ImmutableMultiDict()
+        return stream, MultiDict(items), MultiDict()
 
 
 class MultiPartParser:
@@ -357,12 +355,12 @@ class MultiPartParser:
 
             warnings.warn(
                 "The 'cls' parameter is deprecated and will be removed in Werkzeug 4.0."
-                " It will always be 'ImmutableMultiDict'.",
+                " It will always be 'MultiDict'.",
                 DeprecationWarning,
                 stacklevel=2,
             )
 
-        self.cls: type[ImmutableMultiDict[str, t.Any]] | None = kwargs.get("cls")
+        self.cls: type[MultiDict[str, t.Any]] | None = kwargs.get("cls")
         self.buffer_size = buffer_size
 
     def __enter__(self) -> t.Self:
@@ -414,7 +412,7 @@ class MultiPartParser:
 
     def parse(
         self, stream: t.IO[bytes], boundary: bytes, content_length: int | None
-    ) -> tuple[MultiDict[str, str], MultiDict[str, FileStorage]]:
+    ) -> tuple[MultiMapping[str, str], MultiMapping[str, FileStorage]]:
         current_part: Field | File
         field_size: int | None = None
         container: t.IO[bytes] | list[bytes]
@@ -479,7 +477,7 @@ class MultiPartParser:
         if self.cls is not None:
             return self.cls(fields), self.cls(files)
 
-        return ImmutableMultiDict(fields), ImmutableMultiDict(files)
+        return MultiDict(fields), MultiDict(files)
 
 
 def _chunk_iter(read: t.Callable[[int], bytes], size: int) -> t.Iterator[bytes | None]:

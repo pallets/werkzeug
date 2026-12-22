@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import typing as t
 
-from .structures import CallbackDict
+from .callback import CallbackDict
 
 
 def _csp_property(key: str, deprecated: str | None = None) -> t.Any:

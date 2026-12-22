@@ -8,7 +8,7 @@ import typing as t
 from ..http import dump_header
 from ..http import parse_dict_header
 from ..http import quote_header_value
-from .structures import CallbackDict
+from .callback import CallbackDict
 
 
 class Authorization:

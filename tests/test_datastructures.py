@@ -142,17 +142,12 @@ class _MutableMultiDictTests:
         assert c["a"] == 1
         assert c.getlist("a") == [1, 2, 3]
 
-        # copy method 2
+        # copy module
         c = copy(md)
         assert c["a"] == 1
         assert c.getlist("a") == [1, 2, 3]
 
-        # deepcopy method
-        c = md.deepcopy()
-        assert c["a"] == 1
-        assert c.getlist("a") == [1, 2, 3]
-
-        # deepcopy method 2
+        # deepcopy
         c = deepcopy(md)
         assert c["a"] == 1
         assert c.getlist("a") == [1, 2, 3]
