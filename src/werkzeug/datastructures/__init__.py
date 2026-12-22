@@ -21,6 +21,8 @@ from .mixins import ImmutableHeadersMixin as ImmutableHeadersMixin
 from .multi import CombinedMultiDict as CombinedMultiDict
 from .multi import iter_multi_items as iter_multi_items
 from .multi import MultiDict as MultiDict
+from .multi import MultiMapping as MultiMapping
+from .multi import MutableMultiMapping as MutableMultiMapping
 from .range import ContentRange as ContentRange
 from .range import IfRange as IfRange
 from .range import Range as Range

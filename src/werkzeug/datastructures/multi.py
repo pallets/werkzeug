@@ -14,6 +14,12 @@ T = t.TypeVar("T")
 
 
 class MultiMapping(cabc.Mapping[K, V]):
+    """The read-only API of :class:`MultiDict`. Use for type checking and
+    ``isinstance`` instead of using ``MultiDict`` directly.
+
+    .. versionadded:: 3.2
+    """
+
     @t.overload
     def get(self, key: K, /) -> V | None: ...
     @t.overload
@@ -69,6 +75,12 @@ class MultiMapping(cabc.Mapping[K, V]):
 
 
 class MutableMultiMapping(cabc.MutableMapping[K, V], MultiMapping[K, V]):
+    """The read and write API of :class:`MultiDict`. Use for type checking and
+    ``isinstance`` instead of using ``MultiDict`` directly.
+
+    .. versionadded:: 3.2
+    """
+
     @abc.abstractmethod
     def add(self, key: K, value: V, /) -> None: ...
 
@@ -185,12 +197,17 @@ class MultiDict(dict[K, V], MutableMultiMapping[K, V], metaclass=_CompatMeta):
     :exc:`.BadRequestKeyError`, which can be returned as a 400 error
     indicating the client didn't provide the expected data.
 
+    For type checking and ``isinstance``, use :class:`MultiMapping` (read) and
+    :class:`MutableMultiMapping` (read and write).
+
     :param mapping: The initial data. A ``MultiMapping``, or a ``Mapping`` where
         each key can have a single or multiple values, or an iterable of
         ``(key, value)`` items.
 
     .. versionchanged:: 3.2
         Moved from ``structures`` to ``multi`` module.
+
+        Inherits ``MultiMapping`` and ``MutableMultiMapping``.
 
     .. versionchanged:: 3.1
         Implement ``|`` and ``|=`` operators.
@@ -291,10 +308,10 @@ class MultiDict(dict[K, V], MutableMultiMapping[K, V], metaclass=_CompatMeta):
     @t.overload
     def get(self, key: K, default: T, /) -> V | T: ...
     @t.overload
-    def get(self, key: str, /, *, type: cabc.Callable[[V], T]) -> T | None: ...
+    def get(self, key: K, /, *, type: cabc.Callable[[V], T]) -> T | None: ...
     @t.overload
-    def get(self, key: str, default: T, /, *, type: cabc.Callable[[V], T]) -> T: ...
-    def get(  # type: ignore[misc]
+    def get(self, key: K, default: T, /, *, type: cabc.Callable[[V], T]) -> T: ...
+    def get(
         self,
         key: K,
         default: V | T | None = None,
@@ -685,7 +702,7 @@ class CombinedMultiDict(MultiMapping[K, V]):
     def get(self, key: K, /, *, type: t.Callable[[V], T]) -> T | None: ...
     @t.overload
     def get(self, key: K, default: T, /, *, type: t.Callable[[V], T]) -> T: ...
-    def get(  # type: ignore[misc]
+    def get(
         self,
         key: K,
         default: V | T | None = None,
