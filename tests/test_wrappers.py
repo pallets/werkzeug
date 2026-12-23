@@ -88,6 +88,15 @@ def test_query_string_is_bytes():
     assert req.query_string == b"foo=%2f"
 
 
+def test_args_invalid_utf8():
+    """Invalid byte from raw value or percent encoding is left encoded."""
+    request = wrappers.Request.from_values(
+        environ_overrides={"QUERY_STRING": "ref=\xff&ref=%FF&name=%C3%A9"}
+    )
+    assert request.args.getlist("ref") == ["%FF", "%FF"]
+    assert request.args["name"] == "é"
+
+
 def test_request_repr():
     req = wrappers.Request.from_values("/foobar")
     assert "<Request 'http://localhost/foobar' [GET]>" == repr(req)
