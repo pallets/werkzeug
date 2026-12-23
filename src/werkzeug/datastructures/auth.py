@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import base64
-import binascii
 import collections.abc as cabc
 import typing as t
 
@@ -152,7 +151,7 @@ class Authorization:
                 username, _, password = (
                     base64.b64decode(rest, validate=True).decode().partition(":")
                 )
-            except (binascii.Error, UnicodeError):
+            except ValueError:
                 return None
 
             return cls(scheme, {"username": username, "password": password})

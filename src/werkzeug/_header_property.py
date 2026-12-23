@@ -110,6 +110,9 @@ class header_property(t.Generic[T]):
         if obj is None:
             return self
 
+        if self.read_only and self.name in obj.__dict__:
+            return obj.__dict__[self.name]  # type: ignore[no-any-return]
+
         try:
             value: t.Any = obj.headers[self.name]
         except KeyError:

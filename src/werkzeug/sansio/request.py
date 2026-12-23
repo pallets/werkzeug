@@ -734,7 +734,7 @@ class Request:
         """,
     )
 
-    @property
+    @cached_property
     def is_json(self) -> bool:
         """Check if the mimetype indicates JSON data, either
         :mimetype:`application/json` or :mimetype:`application/*+json`.
