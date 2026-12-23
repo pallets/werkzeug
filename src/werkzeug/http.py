@@ -1062,7 +1062,10 @@ def http_date(
     return email.utils.formatdate(timestamp, usegmt=True)
 
 
-def _load_age(value: str) -> dt.timedelta | None:
+def _load_age(value: str | None) -> dt.timedelta | None:
+    if value is None:
+        return None
+
     try:
         seconds = _plain_int(value)
     except ValueError:
@@ -1087,7 +1090,10 @@ def _dump_age(value: dt.timedelta | int) -> str:
     return str(value)
 
 
-def _load_retry_after(value: str) -> dt.datetime | None:
+def _load_retry_after(value: str | None) -> dt.datetime | None:
+    if value is None:
+        return None
+
     try:
         seconds = _plain_int(value)
     except ValueError:
