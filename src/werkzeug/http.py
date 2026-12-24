@@ -437,7 +437,8 @@ def parse_dict_header(value: str) -> dict[str, str | None]:
 
     This handles charsets for values as described in
     `RFC 2231 <https://www.rfc-editor.org/rfc/rfc2231#section-3>`__. Only ASCII, UTF-8,
-    and ISO-8859-1 charsets are accepted, otherwise the value remains quoted.
+    and ISO-8859-1 charsets are accepted, otherwise the value remains encoded.
+    Invalid bytes remain encoded.
 
     :param value: The header value to parse.
 
@@ -448,6 +449,8 @@ def parse_dict_header(value: str) -> dict[str, str | None]:
         Keys are case-insensitive and stored lowercase.
 
         Duplicate keys are ignored.
+
+        Invalid bytes remain percent encoded.
 
     .. versionchanged:: 3.0
         Passing bytes is not supported.
@@ -503,8 +506,7 @@ def parse_dict_header(value: str) -> dict[str, str | None]:
             # This list will not be extended further. An invalid encoding will leave the
             # value quoted.
             if encoding in {"ascii", "us-ascii", "utf-8", "iso-8859-1"}:
-                # invalid bytes are replaced during unquoting
-                value = unquote(value, encoding=encoding)
+                value = unquote(value, encoding=encoding, errors="werkzeug.url_quote")
 
         result[key] = unquote_header_value(value)
 
@@ -550,7 +552,7 @@ def parse_options_header(value: str | None) -> tuple[str, dict[str, str]]:
     This handles continuations and charsets as described in
     `RFC 2231 <https://www.rfc-editor.org/rfc/rfc2231#section-3>`__, although not as
     strictly as the RFC. Only ASCII, UTF-8, and ISO-8859-1 charsets are accepted,
-    otherwise the value remains quoted.
+    otherwise the value remains encoded. Invalid bytes remain encoded.
 
     Clients may not be consistent in how they handle a quote character within a quoted
     value. The `HTML Standard <https://html.spec.whatwg.org/#multipart-form-data>`__
@@ -567,6 +569,8 @@ def parse_options_header(value: str | None) -> tuple[str, dict[str, str]]:
 
     .. versionchanged:: 3.2
         Duplicate keys are ignored.
+
+        Invalid bytes remain percent encoded.
 
     .. versionchanged:: 2.3
         Invalid parts, such as keys with no value, quoted keys, and incorrectly quoted
@@ -698,8 +702,7 @@ def parse_options_header(value: str | None) -> tuple[str, dict[str, str]]:
             # This list will not be extended further. An invalid encoding will leave the
             # value quoted.
             if encoding in {"ascii", "us-ascii", "utf-8", "iso-8859-1"}:
-                # invalid bytes are replaced during unquoting
-                pv = unquote(pv, encoding=encoding)
+                pv = unquote(pv, encoding=encoding, errors="werkzeug.url_quote")
         else:
             # Remove quotes, replace header slash escapes, replace multipart
             # percent-encoded quotes.

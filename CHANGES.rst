@@ -315,7 +315,8 @@ Version 3.2.0
 -   When decoding ``request.query_string`` for ``request.args``, invalid bytes
     are percent encoded. :issue:`3356`
 -   ``parse_dict_header`` and ``parse_options_header`` treat keys as
-    case-insensitive and lowercase and discard duplicate keys.
+    case-insensitive and lowercase and discard duplicate keys. Invalid bytes
+    remain encoded.
 
 
 Version 3.1.9

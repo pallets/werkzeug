@@ -109,6 +109,7 @@ class TestHTTPUtility:
             ('a=1, b="2, 3", c="4, d=5', {}),
             ("A=1", {"a": "1"}),
             ("a*=UTF-8''%C2%B5", {"a": "µ"}),
+            ("a*=ASCII''%FF", {"a": "%FF"}),
             # duplicate keys
             ("a=1,A=2", {"a": "1"}),
             ("a=1,a=2", {"a": "1"}),
@@ -349,7 +350,7 @@ class TestHTTPUtility:
             ("v;a*=ASCII'en'b", {"a": "b"}),
             ("v;a*=US-ASCII''%62", {"a": "b"}),
             ("v;a*=UTF-8''%C2%B5", {"a": "µ"}),
-            ("v;a*=US-ASCII''%C2%B5", {"a": "��"}),
+            ("v;a*=US-ASCII''%C2%B5", {"a": "%C2%B5"}),
             ("v;a*=BAD''%62", {"a": "%62"}),
             ("v;a*=UTF-8'''%F0%9F%90%8D'.txt", {"a": "'🐍'.txt"}),
             ('v;a="🐍.txt"', {"a": "🐍.txt"}),
