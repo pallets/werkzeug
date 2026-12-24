@@ -432,7 +432,8 @@ def parse_dict_header(value: str) -> dict[str, str | None]:
 
     This is the reverse of :func:`dump_header`.
 
-    If a key does not have a value, it is ``None``.
+    If a key does not have a value, it is ``None``. Duplicate keys are ignored,
+    although the first ``key*`` encoded item takes precedence.
 
     This handles charsets for values as described in
     `RFC 2231 <https://www.rfc-editor.org/rfc/rfc2231#section-3>`__. Only ASCII, UTF-8,
@@ -443,6 +444,10 @@ def parse_dict_header(value: str) -> dict[str, str | None]:
     .. versionchanged:: 3.2
         An empty dict is returned if the value contains an unclosed quoted
         string.
+
+        Keys are case-insensitive and stored lowercase.
+
+        Duplicate keys are ignored.
 
     .. versionchanged:: 3.0
         Passing bytes is not supported.
@@ -457,28 +462,39 @@ def parse_dict_header(value: str) -> dict[str, str | None]:
        The ``cls`` argument was added.
     """
     result: dict[str, str | None] = {}
+    seen_encoded: set[str] = set()
 
     for item in parse_list_header(value):
         key, has_value, value = item.partition("=")
-        key = key.strip(" \t")
+        key = key.strip(" \t").lower()
+        has_encoding = key.endswith("*")
+
+        if has_encoding:
+            key = key[:-1]
 
         if not key:
             # =value is not valid
             continue
+
+        # Ignore duplicate key, but prefer encoded.
+        if key in result and (not has_encoding or key in seen_encoded):
+            continue
+
+        if has_encoding:
+            seen_encoded.add(key)
 
         if not has_value:
             result[key] = None
             continue
 
         value = value.strip(" \t")
-        encoding: str | None = None
 
-        if key.endswith("*"):
+        if has_encoding:
             # key*=charset''value becomes key=value, where value is percent encoded
             # adapted from parse_options_header, without the continuation handling
-            key = key[:-1]
+            encoding: str | None = None
 
-            if (m_charset := _charset_value_re.match(value)) is not None:
+            if (m_charset := _encoded_value_re.match(value)) is not None:
                 # If there is a charset marker in the value, split it off.
                 encoding, value = m_charset.groups()
                 encoding = encoding.lower()
@@ -501,7 +517,7 @@ _parameter_key_re = re.compile(r"([\w!#$%&'*+\-.^`|~]+)=", flags=re.ASCII)
 _parameter_mark_re = re.compile(r"(?:\*(\d+))?(\*)?$", flags=re.ASCII)
 _parameter_token_value_re = re.compile(r"[\w!#$%&'*+\-.^`|~]+", flags=re.ASCII)
 # https://www.rfc-editor.org/rfc/rfc2231#section-4
-_charset_value_re = re.compile(
+_encoded_value_re = re.compile(
     r"""
     ([\w!#$%&*+\-.^`|~]*)'  # charset part, could be empty
     [\w!#$%&*+\-.^`|~]*'  # don't care about language part, usually empty
@@ -528,7 +544,8 @@ def parse_options_header(value: str | None) -> tuple[str, dict[str, str]]:
 
     This parses valid parameter parts as described in
     `RFC 9110 <https://httpwg.org/specs/rfc9110.html#parameter>`__. Invalid parts are
-    skipped.
+    skipped. Duplicate keys are ignored, although the first ``key*`` encoded
+    item takes precedence.
 
     This handles continuations and charsets as described in
     `RFC 2231 <https://www.rfc-editor.org/rfc/rfc2231#section-3>`__, although not as
@@ -547,6 +564,9 @@ def parse_options_header(value: str | None) -> tuple[str, dict[str, str]]:
 
     :param value: The header value to parse.
     :return: ``(value, options)``, where ``options`` is a dict
+
+    .. versionchanged:: 3.2
+        Duplicate keys are ignored.
 
     .. versionchanged:: 2.3
         Invalid parts, such as keys with no value, quoted keys, and incorrectly quoted
@@ -624,26 +644,49 @@ def parse_options_header(value: str | None) -> tuple[str, dict[str, str]]:
     options: dict[str, str] = {}
     continuations: dict[str, list[str]] = {}
     continuation_encodings: dict[str, str] = {}
+    seen_encoded: set[str] = set()
+    seen_continued: set[str] = set()
 
     # For each collected part, process optional charset and continuation,
     # unquote quoted values.
     for pk, pv in parts:
         encoding: str | None = None
-        has_continuation = has_charset = False
+        has_continuation = first_continue = has_encoding = False
 
         # Check for and remove markers at end of key.
         if (
             m_mark := _parameter_mark_re.search(pk)
         ) is not None and m_mark.end() - m_mark.start() > 0:
             has_continuation = m_mark.group(1) is not None
-            has_charset = m_mark.group(2) is not None
+            has_encoding = m_mark.group(2) is not None
             pk = pk[: m_mark.start()]
 
-        # key*=charset''value becomes key=value, where value is percent encoded
-        if has_charset:
-            if (m_charset := _charset_value_re.match(pv)) is not None:
+        if has_continuation:
+            first_continue = pk not in seen_continued
+            seen_continued.add(pk)
+
+        # Ignore duplicate keys, but prefer encoded. A continuation necessarily
+        # has duplicate keys. An encoded continuation is only preferred if it's
+        # the first item.
+        if pk in options or (not has_continuation and pk in continuations):
+            if (
+                has_encoding
+                and pk not in seen_encoded
+                and (not has_continuation or first_continue)
+            ):
+                if options.pop(pk, None) is None:
+                    continuations.pop(pk, None)
+                    continuation_encodings.pop(pk, None)
+            else:
+                continue
+
+        if has_encoding:
+            # key*=charset''value becomes key=value, where value is percent encoded
+            seen_encoded.add(pk)
+
+            if (m_encoding := _encoded_value_re.match(pv)) is not None:
                 # If there is a valid charset marker in the value, split it off.
-                encoding, pv = m_charset.groups()
+                encoding, pv = m_encoding.groups()
                 # This might be the empty string, handled next.
                 encoding = encoding.lower()
 
@@ -664,10 +707,6 @@ def parse_options_header(value: str | None) -> tuple[str, dict[str, str]]:
 
         # key*0=a; key*1=b becomes key=ab
         if has_continuation:
-            # Remove prior normal option.
-            if pk in options:
-                del options[pk]
-
             # For simplicity, this uses the scan order rather than enforcing
             # sequential numbering.
             if pk in continuations:
@@ -679,11 +718,6 @@ def parse_options_header(value: str | None) -> tuple[str, dict[str, str]]:
             if encoding:
                 continuation_encodings[pk] = encoding
         else:
-            # Remove prior continuation option.
-            if pk in continuations:
-                del continuations[pk]
-                continuation_encodings.pop(pk, None)
-
             options[pk] = pv
 
     options.update({pk: "".join(pv) for pk, pv in continuations.items()})

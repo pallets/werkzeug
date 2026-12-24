@@ -107,6 +107,13 @@ class TestHTTPUtility:
             ("foo, bar=", {"foo": None, "bar": ""}),
             ("=foo, =", {}),
             ('a=1, b="2, 3", c="4, d=5', {}),
+            ("A=1", {"a": "1"}),
+            ("a*=UTF-8''%C2%B5", {"a": "µ"}),
+            # duplicate keys
+            ("a=1,A=2", {"a": "1"}),
+            ("a=1,a=2", {"a": "1"}),
+            ("a*=1,a*=2", {"a": "1"}),
+            ("a=1,a*=2,a=3,a*=4", {"a": "2"}),
         ],
     )
     def test_dict_header(self, value, expect):
@@ -328,6 +335,7 @@ class TestHTTPUtility:
             ("v;a=µ", {}),
             ('v;a="\';\'";b="µ";', {"a": "';'", "b": "µ"}),
             ('v;a="b c"', {"a": "b c"}),
+            ("v;A=1", {"a": "1"}),
             # HTTP headers use \" for internal "
             ('v;a="b\\"c";d=e', {"a": 'b"c', "d": "e"}),
             # HTTP headers use \\ for internal \
@@ -350,6 +358,15 @@ class TestHTTPUtility:
             ("v;a*0*=UTF-8''b;a*1=c;a*2*=%C2%B5", {"a": "bcµ"}),
             # Long invalid quoted string with trailing slashes does not freeze.
             ('v;a="' + "\\" * 400, {}),
+            # duplicate keys
+            ("v;a=1;A=2", {"a": "1"}),
+            ("v;a=1;a=2", {"a": "1"}),
+            ("v;a=1;a*0=2;a*1=3", {"a": "1"}),
+            ("v;a*0=1;a*1=2;a=3", {"a": "12"}),
+            ("v;a*=1;a*=2", {"a": "1"}),
+            ("v;a=1;a*=2;a=3;a*=4", {"a": "2"}),
+            ("v;a=1;a*0*=2;a*1=3", {"a": "23"}),
+            ("v;a=1;a*0=2;a*1*=3", {"a": "1"}),
         ],
     )
     def test_parse_options_header(self, value, expect) -> None:
