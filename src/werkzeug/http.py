@@ -494,7 +494,6 @@ def parse_dict_header(value: str) -> dict[str, str | None]:
 
         if has_encoding:
             # key*=charset''value becomes key=value, where value is percent encoded
-            # adapted from parse_options_header, without the continuation handling
             encoding: str | None = None
 
             if (m_charset := _encoded_value_re.match(value)) is not None:
@@ -515,8 +514,6 @@ def parse_dict_header(value: str) -> dict[str, str | None]:
 
 # https://httpwg.org/specs/rfc9110.html#parameter
 _parameter_key_re = re.compile(r"([\w!#$%&'*+\-.^`|~]+)=", flags=re.ASCII)
-# https://www.rfc-editor.org/rfc/rfc2231#section-3
-_parameter_mark_re = re.compile(r"(?:\*(\d+))?(\*)?$", flags=re.ASCII)
 _parameter_token_value_re = re.compile(r"[\w!#$%&'*+\-.^`|~]+", flags=re.ASCII)
 # https://www.rfc-editor.org/rfc/rfc2231#section-4
 _encoded_value_re = re.compile(
@@ -553,6 +550,7 @@ def parse_options_header(value: str | None) -> tuple[str, dict[str, str]]:
     `RFC 2231 <https://www.rfc-editor.org/rfc/rfc2231#section-3>`__, although not as
     strictly as the RFC. Only ASCII, UTF-8, and ISO-8859-1 charsets are accepted,
     otherwise the value remains encoded. Invalid bytes remain encoded.
+    This handles encoded values as described in
 
     Clients may not be consistent in how they handle a quote character within a quoted
     value. The `HTML Standard <https://html.spec.whatwg.org/#multipart-form-data>`__
@@ -571,6 +569,8 @@ def parse_options_header(value: str | None) -> tuple[str, dict[str, str]]:
         Duplicate keys are ignored.
 
         Invalid bytes remain percent encoded.
+
+        Removed handling of continuations. They are not part of any modern HTTP spec.
 
     .. versionchanged:: 2.3
         Invalid parts, such as keys with no value, quoted keys, and incorrectly quoted
@@ -646,43 +646,16 @@ def parse_options_header(value: str | None) -> tuple[str, dict[str, str]]:
             break
 
     options: dict[str, str] = {}
-    continuations: dict[str, list[str]] = {}
-    continuation_encodings: dict[str, str] = {}
     seen_encoded: set[str] = set()
-    seen_continued: set[str] = set()
 
-    # For each collected part, process optional charset and continuation,
-    # unquote quoted values.
+    # For each collected part, process optional charset, unquote quoted values.
     for pk, pv in parts:
-        encoding: str | None = None
-        has_continuation = first_continue = has_encoding = False
+        if has_encoding := pk.endswith("*"):
+            pk = pk[:-1]
 
-        # Check for and remove markers at end of key.
-        if (
-            m_mark := _parameter_mark_re.search(pk)
-        ) is not None and m_mark.end() - m_mark.start() > 0:
-            has_continuation = m_mark.group(1) is not None
-            has_encoding = m_mark.group(2) is not None
-            pk = pk[: m_mark.start()]
-
-        if has_continuation:
-            first_continue = pk not in seen_continued
-            seen_continued.add(pk)
-
-        # Ignore duplicate keys, but prefer encoded. A continuation necessarily
-        # has duplicate keys. An encoded continuation is only preferred if it's
-        # the first item.
-        if pk in options or (not has_continuation and pk in continuations):
-            if (
-                has_encoding
-                and pk not in seen_encoded
-                and (not has_continuation or first_continue)
-            ):
-                if options.pop(pk, None) is None:
-                    continuations.pop(pk, None)
-                    continuation_encodings.pop(pk, None)
-            else:
-                continue
+        # Ignore duplicate key, but prefer encoded.
+        if pk in options and (not has_encoding or pk in seen_encoded):
+            continue
 
         if has_encoding:
             # key*=charset''value becomes key=value, where value is percent encoded
@@ -693,10 +666,8 @@ def parse_options_header(value: str | None) -> tuple[str, dict[str, str]]:
                 encoding, pv = m_encoding.groups()
                 # This might be the empty string, handled next.
                 encoding = encoding.lower()
-
-            # Use the prior continuation encoding if not set on this part.
-            if not encoding and has_continuation:
-                encoding = continuation_encodings.get(pk)
+            else:
+                encoding = None
 
             # A safe list of encodings. Modern clients should only send ASCII or UTF-8.
             # This list will not be extended further. An invalid encoding will leave the
@@ -708,22 +679,8 @@ def parse_options_header(value: str | None) -> tuple[str, dict[str, str]]:
             # percent-encoded quotes.
             pv = unquote_header_value(pv).replace("%22", '"')
 
-        # key*0=a; key*1=b becomes key=ab
-        if has_continuation:
-            # For simplicity, this uses the scan order rather than enforcing
-            # sequential numbering.
-            if pk in continuations:
-                continuations[pk].append(pv)
-            else:
-                continuations[pk] = [pv]
+        options[pk] = pv
 
-            # Further parts don't require their own charset marker.
-            if encoding:
-                continuation_encodings[pk] = encoding
-        else:
-            options[pk] = pv
-
-    options.update({pk: "".join(pv) for pk, pv in continuations.items()})
     return value, options
 
 

@@ -384,26 +384,6 @@ class TestMultiPart:
             assert not request.data
 
 
-class TestMultiPartParser:
-    def test_file_rfc2231_filename_continuations(self):
-        data = (
-            b"--foo\r\n"
-            b"Content-Type: text/plain; charset=utf-8\r\n"
-            b"Content-Disposition: form-data; name=rfc2231;\r\n"
-            b"	filename*0*=ascii''a%20b%20;\r\n"
-            b"	filename*1*=c%20d%20;\r\n"
-            b'	filename*2="e f.txt"\r\n\r\n'
-            b"file contents\r\n--foo--"
-        )
-        with Request.from_values(
-            data=data,
-            content_type="multipart/form-data; boundary=foo",
-            method="POST",
-        ) as request:
-            assert request.files["rfc2231"].filename == "a b c d e f.txt"
-            assert request.files["rfc2231"].read() == b"file contents"
-
-
 def test_multipart_max_form_memory_size() -> None:
     """max_form_memory_size is tracked across multiple data events."""
     data = b"--bound\r\nContent-Disposition: form-field; name=a\r\n\r\n"

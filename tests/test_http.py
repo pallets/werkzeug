@@ -354,20 +354,13 @@ class TestHTTPUtility:
             ("v;a*=BAD''%62", {"a": "%62"}),
             ("v;a*=UTF-8'''%F0%9F%90%8D'.txt", {"a": "'🐍'.txt"}),
             ('v;a="🐍.txt"', {"a": "🐍.txt"}),
-            ("v;a*0=b;a*1=c;d=e", {"a": "bc", "d": "e"}),
-            ("v;a*0*=b", {"a": "b"}),
-            ("v;a*0*=UTF-8''b;a*1=c;a*2*=%C2%B5", {"a": "bcµ"}),
             # Long invalid quoted string with trailing slashes does not freeze.
             ('v;a="' + "\\" * 400, {}),
             # duplicate keys
             ("v;a=1;A=2", {"a": "1"}),
             ("v;a=1;a=2", {"a": "1"}),
-            ("v;a=1;a*0=2;a*1=3", {"a": "1"}),
-            ("v;a*0=1;a*1=2;a=3", {"a": "12"}),
             ("v;a*=1;a*=2", {"a": "1"}),
             ("v;a=1;a*=2;a=3;a*=4", {"a": "2"}),
-            ("v;a=1;a*0*=2;a*1=3", {"a": "23"}),
-            ("v;a=1;a*0=2;a*1*=3", {"a": "1"}),
         ],
     )
     def test_parse_options_header(self, value, expect) -> None:
