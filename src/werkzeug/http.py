@@ -432,13 +432,14 @@ def parse_dict_header(value: str) -> dict[str, str | None]:
 
     This is the reverse of :func:`dump_header`.
 
-    If a key does not have a value, it is ``None``. Duplicate keys are ignored,
-    although the first ``key*`` encoded item takes precedence.
+    If a key does not have a value, it is ``None``. Invalid items are ignored.
+    Duplicate keys are ignored, although the first valid encoded item takes
+    precedence.
 
-    This handles charsets for values as described in
-    `RFC 2231 <https://www.rfc-editor.org/rfc/rfc2231#section-3>`__. Only ASCII, UTF-8,
-    and ISO-8859-1 charsets are accepted, otherwise the value remains encoded.
-    Invalid bytes remain encoded.
+    This handles encoded items as described in
+    `RFC 8187 <https://www.rfc-editor.org/info/rfc8187/#section-3.2>`__. Only
+    ASCII, UTF-8, and ISO-8859-1 charsets are accepted. Invalid items and other
+    charsets are ignored. Invalid bytes in valid items remain encoded.
 
     :param value: The header value to parse.
 
@@ -450,7 +451,7 @@ def parse_dict_header(value: str) -> dict[str, str | None]:
 
         Duplicate keys are ignored.
 
-        Invalid bytes remain percent encoded.
+        Invalid encoded items are ignored. Invalid bytes remain percent encoded.
 
     .. versionchanged:: 3.0
         Passing bytes is not supported.
@@ -470,9 +471,8 @@ def parse_dict_header(value: str) -> dict[str, str | None]:
     for item in parse_list_header(value):
         key, has_value, value = item.partition("=")
         key = key.strip(" \t").lower()
-        has_encoding = key.endswith("*")
 
-        if has_encoding:
+        if has_encoding := key.endswith("*"):
             key = key[:-1]
 
         if not key:
@@ -483,29 +483,26 @@ def parse_dict_header(value: str) -> dict[str, str | None]:
         if key in result and (not has_encoding or key in seen_encoded):
             continue
 
-        if has_encoding:
-            seen_encoded.add(key)
-
+        # No =value treated as "present". Not valid with encoding mark.
         if not has_value:
-            result[key] = None
+            if not has_encoding:
+                result[key] = None
+
             continue
 
         value = value.strip(" \t")
 
+        # key*=charset''value becomes key=value, where value is percent encoded.
         if has_encoding:
-            # key*=charset''value becomes key=value, where value is percent encoded
-            encoding: str | None = None
-
-            if (m_charset := _encoded_value_re.match(value)) is not None:
-                # If there is a charset marker in the value, split it off.
-                encoding, value = m_charset.groups()
-                encoding = encoding.lower()
-
-            # A safe list of encodings. Modern clients should only send ASCII or UTF-8.
-            # This list will not be extended further. An invalid encoding will leave the
-            # value quoted.
-            if encoding in {"ascii", "us-ascii", "utf-8", "iso-8859-1"}:
-                value = unquote(value, encoding=encoding, errors="werkzeug.url_quote")
+            if (m_encoding := _encoded_value_re.match(value)) is not None:
+                seen_encoded.add(key)
+                value = unquote(
+                    m_encoding.group(2),
+                    encoding=m_encoding.group(1).lower(),
+                    errors="werkzeug.url_quote",
+                )
+            else:
+                continue
 
         result[key] = unquote_header_value(value)
 
@@ -516,13 +513,14 @@ def parse_dict_header(value: str) -> dict[str, str | None]:
 _parameter_key_re = re.compile(r"([\w!#$%&'*+\-.^`|~]+)=", flags=re.ASCII)
 _parameter_token_value_re = re.compile(r"[\w!#$%&'*+\-.^`|~]+", flags=re.ASCII)
 # https://www.rfc-editor.org/rfc/rfc2231#section-4
+# Clients should only send ASCII or UTF-8. This list will not be extended.
 _encoded_value_re = re.compile(
     r"""
-    ([\w!#$%&*+\-.^`|~]*)'  # charset part, could be empty
+    (ascii|us-ascii|utf-8|iso-8859-1)'  # charset part
     [\w!#$%&*+\-.^`|~]*'  # don't care about language part, usually empty
     ([\w!#$%&'*+\-.^`|~]+)$  # one or more token chars with percent encoding
     """,
-    re.ASCII | re.VERBOSE,
+    re.ASCII | re.IGNORECASE | re.VERBOSE,
 )
 _parameter_delimiter_re = re.compile(r";[ \t]*")
 
@@ -541,16 +539,15 @@ def parse_options_header(value: str | None) -> tuple[str, dict[str, str]]:
 
     This is the reverse of :func:`dump_options_header`.
 
-    This parses valid parameter parts as described in
-    `RFC 9110 <https://httpwg.org/specs/rfc9110.html#parameter>`__. Invalid parts are
-    skipped. Duplicate keys are ignored, although the first ``key*`` encoded
-    item takes precedence.
+    This parses valid parameters as described in
+    `RFC 9110 <https://httpwg.org/specs/rfc9110.html#parameter>`__. Invalid
+    items are ignored. Duplicate keys are ignored, although the first valid
+    encoded item takes precedence.
 
-    This handles continuations and charsets as described in
-    `RFC 2231 <https://www.rfc-editor.org/rfc/rfc2231#section-3>`__, although not as
-    strictly as the RFC. Only ASCII, UTF-8, and ISO-8859-1 charsets are accepted,
-    otherwise the value remains encoded. Invalid bytes remain encoded.
-    This handles encoded values as described in
+    This handles encoded items as described in
+    `RFC 8187 <https://www.rfc-editor.org/info/rfc8187/#section-3.2>`__. Only
+    ASCII, UTF-8, and ISO-8859-1 charsets are accepted. Invalid items and other
+    charsets are ignored. Invalid bytes in valid items remain encoded.
 
     Clients may not be consistent in how they handle a quote character within a quoted
     value. The `HTML Standard <https://html.spec.whatwg.org/#multipart-form-data>`__
@@ -568,7 +565,7 @@ def parse_options_header(value: str | None) -> tuple[str, dict[str, str]]:
     .. versionchanged:: 3.2
         Duplicate keys are ignored.
 
-        Invalid bytes remain percent encoded.
+        Invalid encoded items are ignored. Invalid bytes remain percent encoded.
 
         Removed handling of continuations. They are not part of any modern HTTP spec.
 
@@ -657,23 +654,17 @@ def parse_options_header(value: str | None) -> tuple[str, dict[str, str]]:
         if pk in options and (not has_encoding or pk in seen_encoded):
             continue
 
+        # key*=charset''value becomes key=value, where value is percent encoded.
         if has_encoding:
-            # key*=charset''value becomes key=value, where value is percent encoded
-            seen_encoded.add(pk)
-
             if (m_encoding := _encoded_value_re.match(pv)) is not None:
-                # If there is a valid charset marker in the value, split it off.
-                encoding, pv = m_encoding.groups()
-                # This might be the empty string, handled next.
-                encoding = encoding.lower()
+                seen_encoded.add(pk)
+                pv = unquote(
+                    m_encoding.group(2),
+                    encoding=m_encoding.group(1).lower(),
+                    errors="werkzeug.url_quote",
+                )
             else:
-                encoding = None
-
-            # A safe list of encodings. Modern clients should only send ASCII or UTF-8.
-            # This list will not be extended further. An invalid encoding will leave the
-            # value quoted.
-            if encoding in {"ascii", "us-ascii", "utf-8", "iso-8859-1"}:
-                pv = unquote(pv, encoding=encoding, errors="werkzeug.url_quote")
+                continue
         else:
             # Remove quotes, replace header slash escapes, replace multipart
             # percent-encoded quotes.
