@@ -107,6 +107,19 @@ class TestHTTPUtility:
             ("foo, bar=", {"foo": None, "bar": ""}),
             ("=foo, =", {}),
             ('a=1, b="2, 3", c="4, d=5', {}),
+            ("A=1", {"a": "1"}),
+            # encoding
+            ("a*=UTF-8''%C2%B5", {"a": "µ"}),
+            ("a*=ASCII''%FF", {"a": "%FF"}),
+            ("a*=1", {}),
+            ("a*=other''1", {}),
+            ("a*=ASCII''@test", {}),
+            # duplicate keys
+            ("a=1,A=2", {"a": "1"}),
+            ("a=1,a=2", {"a": "1"}),
+            ("a*=ASCII''1,a*=ASCII''2", {"a": "1"}),
+            ("a=1,a*=ASCII''2,a=3,a*=ASCII''4", {"a": "2"}),
+            ("a=1,a*=other''2", {"a": "1"}),
         ],
     )
     def test_dict_header(self, value, expect):
@@ -328,6 +341,7 @@ class TestHTTPUtility:
             ("v;a=µ", {}),
             ('v;a="\';\'";b="µ";', {"a": "';'", "b": "µ"}),
             ('v;a="b c"', {"a": "b c"}),
+            ("v;A=1", {"a": "1"}),
             # HTTP headers use \" for internal "
             ('v;a="b\\"c";d=e', {"a": 'b"c', "d": "e"}),
             # HTTP headers use \\ for internal \
@@ -337,19 +351,24 @@ class TestHTTPUtility:
             ('v;a="b\\\\\\"c"', {"a": 'b\\"c'}),
             # multipart form data uses %22 for internal "
             ('v;a="b%22c"', {"a": 'b"c'}),
-            ("v;a*=b", {"a": "b"}),
+            # encoding
             ("v;a*=ASCII'en'b", {"a": "b"}),
             ("v;a*=US-ASCII''%62", {"a": "b"}),
             ("v;a*=UTF-8''%C2%B5", {"a": "µ"}),
-            ("v;a*=US-ASCII''%C2%B5", {"a": "��"}),
-            ("v;a*=BAD''%62", {"a": "%62"}),
+            ("v;a*=US-ASCII''%C2%B5", {"a": "%C2%B5"}),
+            ("v;a*=1", {}),
+            ("v;a*=BAD''%62", {}),
+            ("v;a*=ASCII''@test", {}),
             ("v;a*=UTF-8'''%F0%9F%90%8D'.txt", {"a": "'🐍'.txt"}),
             ('v;a="🐍.txt"', {"a": "🐍.txt"}),
-            ("v;a*0=b;a*1=c;d=e", {"a": "bc", "d": "e"}),
-            ("v;a*0*=b", {"a": "b"}),
-            ("v;a*0*=UTF-8''b;a*1=c;a*2*=%C2%B5", {"a": "bcµ"}),
             # Long invalid quoted string with trailing slashes does not freeze.
             ('v;a="' + "\\" * 400, {}),
+            # duplicate keys
+            ("v;a=1;A=2", {"a": "1"}),
+            ("v;a=1;a=2", {"a": "1"}),
+            ("v;a*=ASCII''1;a*=ASCII''2", {"a": "1"}),
+            ("v;a=1;a*=ASCII''2;a=3;a*=ASCII''4", {"a": "2"}),
+            ("v;a=1;a*=other''2", {"a": "1"}),
         ],
     )
     def test_parse_options_header(self, value, expect) -> None:
@@ -703,7 +722,7 @@ def test_accept_invalid_float(value):
     if quoted == value:
         q = f"q={value}"
     else:
-        q = f"q*=UTF-8''{value}"
+        q = f"q*=UTF-8''{quoted}"
 
     a = Accept.from_header(f"en,jp;{q}")
     assert list(a.values()) == ["en"]

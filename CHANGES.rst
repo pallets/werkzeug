@@ -314,6 +314,13 @@ Version 3.2.0
 -   ``MultiDict.update`` supports ``**kwargs`` assuming string keys.
 -   When decoding ``request.query_string`` for ``request.args``, invalid bytes
     are percent encoded. :issue:`3356`
+-   ``parse_dict_header`` and ``parse_options_header`` treat keys as
+    case-insensitive and lowercase and discard duplicate keys. Invalid bytes
+    remain encoded.
+-   ``parse_options_header`` no longer combines RFC 2231 continuations. These
+    are not part of any modern HTTP spec.
+-   ``parse_dict_header`` and ``parse_options_header`` ignore invalid encoded
+    parameters.
 
 
 Version 3.1.9

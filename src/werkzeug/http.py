@@ -432,17 +432,26 @@ def parse_dict_header(value: str) -> dict[str, str | None]:
 
     This is the reverse of :func:`dump_header`.
 
-    If a key does not have a value, it is ``None``.
+    If a key does not have a value, it is ``None``. Invalid items are ignored.
+    Duplicate keys are ignored, although the first valid encoded item takes
+    precedence.
 
-    This handles charsets for values as described in
-    `RFC 2231 <https://www.rfc-editor.org/rfc/rfc2231#section-3>`__. Only ASCII, UTF-8,
-    and ISO-8859-1 charsets are accepted, otherwise the value remains quoted.
+    This handles encoded items as described in
+    `RFC 8187 <https://www.rfc-editor.org/info/rfc8187/#section-3.2>`__. Only
+    ASCII, UTF-8, and ISO-8859-1 charsets are accepted. Invalid items and other
+    charsets are ignored. Invalid bytes in valid items remain encoded.
 
     :param value: The header value to parse.
 
     .. versionchanged:: 3.2
         An empty dict is returned if the value contains an unclosed quoted
         string.
+
+        Keys are case-insensitive and stored lowercase.
+
+        Duplicate keys are ignored.
+
+        Invalid encoded items are ignored. Invalid bytes remain percent encoded.
 
     .. versionchanged:: 3.0
         Passing bytes is not supported.
@@ -457,38 +466,43 @@ def parse_dict_header(value: str) -> dict[str, str | None]:
        The ``cls`` argument was added.
     """
     result: dict[str, str | None] = {}
+    seen_encoded: set[str] = set()
 
     for item in parse_list_header(value):
         key, has_value, value = item.partition("=")
-        key = key.strip(" \t")
+        key = key.strip(" \t").lower()
+
+        if has_encoding := key.endswith("*"):
+            key = key[:-1]
 
         if not key:
             # =value is not valid
             continue
 
+        # Ignore duplicate key, but prefer encoded.
+        if key in result and (not has_encoding or key in seen_encoded):
+            continue
+
+        # No =value treated as "present". Not valid with encoding mark.
         if not has_value:
-            result[key] = None
+            if not has_encoding:
+                result[key] = None
+
             continue
 
         value = value.strip(" \t")
-        encoding: str | None = None
 
-        if key.endswith("*"):
-            # key*=charset''value becomes key=value, where value is percent encoded
-            # adapted from parse_options_header, without the continuation handling
-            key = key[:-1]
-
-            if (m_charset := _charset_value_re.match(value)) is not None:
-                # If there is a charset marker in the value, split it off.
-                encoding, value = m_charset.groups()
-                encoding = encoding.lower()
-
-            # A safe list of encodings. Modern clients should only send ASCII or UTF-8.
-            # This list will not be extended further. An invalid encoding will leave the
-            # value quoted.
-            if encoding in {"ascii", "us-ascii", "utf-8", "iso-8859-1"}:
-                # invalid bytes are replaced during unquoting
-                value = unquote(value, encoding=encoding)
+        # key*=charset''value becomes key=value, where value is percent encoded.
+        if has_encoding:
+            if (m_encoding := _encoded_value_re.match(value)) is not None:
+                seen_encoded.add(key)
+                value = unquote(
+                    m_encoding.group(2),
+                    encoding=m_encoding.group(1).lower(),
+                    errors="werkzeug.url_quote",
+                )
+            else:
+                continue
 
         result[key] = unquote_header_value(value)
 
@@ -497,17 +511,16 @@ def parse_dict_header(value: str) -> dict[str, str | None]:
 
 # https://httpwg.org/specs/rfc9110.html#parameter
 _parameter_key_re = re.compile(r"([\w!#$%&'*+\-.^`|~]+)=", flags=re.ASCII)
-# https://www.rfc-editor.org/rfc/rfc2231#section-3
-_parameter_mark_re = re.compile(r"(?:\*(\d+))?(\*)?$", flags=re.ASCII)
 _parameter_token_value_re = re.compile(r"[\w!#$%&'*+\-.^`|~]+", flags=re.ASCII)
 # https://www.rfc-editor.org/rfc/rfc2231#section-4
-_charset_value_re = re.compile(
+# Clients should only send ASCII or UTF-8. This list will not be extended.
+_encoded_value_re = re.compile(
     r"""
-    ([\w!#$%&*+\-.^`|~]*)'  # charset part, could be empty
+    (ascii|us-ascii|utf-8|iso-8859-1)'  # charset part
     [\w!#$%&*+\-.^`|~]*'  # don't care about language part, usually empty
     ([\w!#$%&'*+\-.^`|~]+)$  # one or more token chars with percent encoding
     """,
-    re.ASCII | re.VERBOSE,
+    re.ASCII | re.IGNORECASE | re.VERBOSE,
 )
 _parameter_delimiter_re = re.compile(r";[ \t]*")
 
@@ -526,14 +539,15 @@ def parse_options_header(value: str | None) -> tuple[str, dict[str, str]]:
 
     This is the reverse of :func:`dump_options_header`.
 
-    This parses valid parameter parts as described in
-    `RFC 9110 <https://httpwg.org/specs/rfc9110.html#parameter>`__. Invalid parts are
-    skipped.
+    This parses valid parameters as described in
+    `RFC 9110 <https://httpwg.org/specs/rfc9110.html#parameter>`__. Invalid
+    items are ignored. Duplicate keys are ignored, although the first valid
+    encoded item takes precedence.
 
-    This handles continuations and charsets as described in
-    `RFC 2231 <https://www.rfc-editor.org/rfc/rfc2231#section-3>`__, although not as
-    strictly as the RFC. Only ASCII, UTF-8, and ISO-8859-1 charsets are accepted,
-    otherwise the value remains quoted.
+    This handles encoded items as described in
+    `RFC 8187 <https://www.rfc-editor.org/info/rfc8187/#section-3.2>`__. Only
+    ASCII, UTF-8, and ISO-8859-1 charsets are accepted. Invalid items and other
+    charsets are ignored. Invalid bytes in valid items remain encoded.
 
     Clients may not be consistent in how they handle a quote character within a quoted
     value. The `HTML Standard <https://html.spec.whatwg.org/#multipart-form-data>`__
@@ -547,6 +561,13 @@ def parse_options_header(value: str | None) -> tuple[str, dict[str, str]]:
 
     :param value: The header value to parse.
     :return: ``(value, options)``, where ``options`` is a dict
+
+    .. versionchanged:: 3.2
+        Duplicate keys are ignored.
+
+        Invalid encoded items are ignored. Invalid bytes remain percent encoded.
+
+        Removed handling of continuations. They are not part of any modern HTTP spec.
 
     .. versionchanged:: 2.3
         Invalid parts, such as keys with no value, quoted keys, and incorrectly quoted
@@ -622,71 +643,35 @@ def parse_options_header(value: str | None) -> tuple[str, dict[str, str]]:
             break
 
     options: dict[str, str] = {}
-    continuations: dict[str, list[str]] = {}
-    continuation_encodings: dict[str, str] = {}
+    seen_encoded: set[str] = set()
 
-    # For each collected part, process optional charset and continuation,
-    # unquote quoted values.
+    # For each collected part, process optional charset, unquote quoted values.
     for pk, pv in parts:
-        encoding: str | None = None
-        has_continuation = has_charset = False
+        if has_encoding := pk.endswith("*"):
+            pk = pk[:-1]
 
-        # Check for and remove markers at end of key.
-        if (
-            m_mark := _parameter_mark_re.search(pk)
-        ) is not None and m_mark.end() - m_mark.start() > 0:
-            has_continuation = m_mark.group(1) is not None
-            has_charset = m_mark.group(2) is not None
-            pk = pk[: m_mark.start()]
+        # Ignore duplicate key, but prefer encoded.
+        if pk in options and (not has_encoding or pk in seen_encoded):
+            continue
 
-        # key*=charset''value becomes key=value, where value is percent encoded
-        if has_charset:
-            if (m_charset := _charset_value_re.match(pv)) is not None:
-                # If there is a valid charset marker in the value, split it off.
-                encoding, pv = m_charset.groups()
-                # This might be the empty string, handled next.
-                encoding = encoding.lower()
-
-            # Use the prior continuation encoding if not set on this part.
-            if not encoding and has_continuation:
-                encoding = continuation_encodings.get(pk)
-
-            # A safe list of encodings. Modern clients should only send ASCII or UTF-8.
-            # This list will not be extended further. An invalid encoding will leave the
-            # value quoted.
-            if encoding in {"ascii", "us-ascii", "utf-8", "iso-8859-1"}:
-                # invalid bytes are replaced during unquoting
-                pv = unquote(pv, encoding=encoding)
+        # key*=charset''value becomes key=value, where value is percent encoded.
+        if has_encoding:
+            if (m_encoding := _encoded_value_re.match(pv)) is not None:
+                seen_encoded.add(pk)
+                pv = unquote(
+                    m_encoding.group(2),
+                    encoding=m_encoding.group(1).lower(),
+                    errors="werkzeug.url_quote",
+                )
+            else:
+                continue
         else:
             # Remove quotes, replace header slash escapes, replace multipart
             # percent-encoded quotes.
             pv = unquote_header_value(pv).replace("%22", '"')
 
-        # key*0=a; key*1=b becomes key=ab
-        if has_continuation:
-            # Remove prior normal option.
-            if pk in options:
-                del options[pk]
+        options[pk] = pv
 
-            # For simplicity, this uses the scan order rather than enforcing
-            # sequential numbering.
-            if pk in continuations:
-                continuations[pk].append(pv)
-            else:
-                continuations[pk] = [pv]
-
-            # Further parts don't require their own charset marker.
-            if encoding:
-                continuation_encodings[pk] = encoding
-        else:
-            # Remove prior continuation option.
-            if pk in continuations:
-                del continuations[pk]
-                continuation_encodings.pop(pk, None)
-
-            options[pk] = pv
-
-    options.update({pk: "".join(pv) for pk, pv in continuations.items()})
     return value, options
 
 
